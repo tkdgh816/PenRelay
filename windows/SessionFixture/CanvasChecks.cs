@@ -86,6 +86,7 @@ internal static class CanvasChecks
     replica.Start(epoch); Full(3);
     Console.WriteLine("Canvas 16×16 full·델타 2회, 취소·중복·누락·해시·재접속 통과");
     CheckTitleOnlySync();
+    StrokeLibraryChecks.Run();
   }
 
   private static void CheckTitleOnlySync()
