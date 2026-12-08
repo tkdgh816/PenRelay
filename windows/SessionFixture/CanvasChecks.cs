@@ -32,7 +32,7 @@ internal static class CanvasChecks
       transfer = Guid.NewGuid();
       return Json(FrameKind.CommitBegin, new { epoch, doc, transferId = transfer, full, canvasW = 16, canvasH = 16,
         rect, byteLength = rect[2]*rect[3]*4, baseRev = basis.ToString(), newRev = rev.ToString(),
-        fullHash = hash ?? Hash(), strokeIds = new[] { stroke } });
+        fullHash = hash ?? Hash(), strokeIds = new[] { stroke }, overlayBase = "0" });
     }
     CanvasReply? Chunk(int offset, ReadOnlySpan<byte> bytes)
     {
@@ -49,14 +49,18 @@ internal static class CanvasChecks
       Chunk(0, pixels.AsSpan(0, 7)); Chunk(7, pixels.AsSpan(7));
       Expect(End()?.Kind == FrameKind.CanvasAck && replica.Read().Image!.Rgba.SequenceEqual(pixels), "full 픽셀");
     }
-    void Preview(string action, long rev) => Json(FrameKind.StrokePreview, new {
-      epoch, doc, strokeId = stroke, action, revision = rev.ToString(), points = new[]{ new[]{1,2} }, width = 5, color = "245fa2" });
+    // 좌표와 필압(0부터 4095)을 함께 보낸다. offset은 이 조각 앞에 이미 보낸 표본 수다.
+    void Preview(string action, long rev, int offset = 0) => Json(FrameKind.StrokePreview, new {
+      epoch, doc, strokeId = stroke, action, revision = rev.ToString(), offset, points = new[]{ new[]{1,2,2048} },
+      width = 5, color = "245fa2", brush = 0, texture = 0, pressure = true, strength = 100 });
     replica.Start(epoch);
     Full(0);
     var first = replica.Read().Image;
     Expect(End()?.Kind == FrameKind.CanvasAck && ReferenceEquals(first, replica.Read().Image), "중복 End");
-    Preview("begin", 1); Preview("append", 1);
+    Preview("begin", 1); Preview("append", 1, 1);
     Expect(replica.Read().Preview.Single().Points.Count == 2, "미리보기");
+    Preview("append", 1, 5);
+    Expect(replica.Read().Preview.Single().Points.Count == 2, "표본이 빠진 미리보기 조각 수락");
     Preview("cancel", 1);
     Expect(replica.Read().Preview.Length == 0 && replica.Read().Image == first, "취소");
     for (int revision = 1; revision <= 2; revision++)

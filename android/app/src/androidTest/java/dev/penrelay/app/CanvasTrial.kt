@@ -66,7 +66,7 @@ internal class CanvasTrial(private val test: Instrumentation, private val activi
         status("P5-CANVAS")
         if (automatic) fixture(view, 1)
         await("S펜 확정", 180000) { view.document.revision > 0 }
-        val image = view.document.snapshot(-1)
+        val image = view.document.snapshot()
         val buffer = ByteBuffer.allocate(8 + image.pixels.size * 4)
         buffer.putInt(view.document.width).putInt(view.document.height)
         image.pixels.forEach { buffer.putInt(Integer.rotateLeft(it, 8)) }
@@ -166,7 +166,7 @@ internal class CanvasTrial(private val test: Instrumentation, private val activi
             status("READY-$stage")
             if (automatic) fixture(view, stage)
             await("S펜 $stage", 600000) { doc.revision >= stage }
-            val snapshot = doc.snapshot(-1)
+            val snapshot = doc.snapshot()
             check(snapshot.revision == stage.toLong())
             val pixels = snapshot.pixels
             val ink = pixels.count { it ushr 24 > 0 }

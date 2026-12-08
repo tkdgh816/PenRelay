@@ -30,7 +30,7 @@ internal fun checkCanvasEditor(context: Context) {
         event(MotionEvent.ACTION_DOWN, x, pressure, tool)
         event(MotionEvent.ACTION_UP, x, pressure, tool)
     }
-    fun column(x: Int) = doc.snapshot(-1).pixels.filterIndexed { i, _ -> i % doc.width == x }
+    fun column(x: Int) = doc.snapshot().pixels.filterIndexed { i, _ -> i % doc.width == x }
     fun thickness(x: Int) = column(x).count { Color.alpha(it) > 0 }
     tap(20, .1f)
     tap(50, 1f)
@@ -38,10 +38,10 @@ internal fun checkCanvasEditor(context: Context) {
     view.pressureEnabled = false
     tap(80, .1f); tap(110, 1f)
     check(thickness(80) == thickness(110))
-    val before = doc.snapshot(-1)
+    val before = doc.snapshot()
     view.eraser = true
     event(MotionEvent.ACTION_DOWN, 50, 1f); event(MotionEvent.ACTION_CANCEL, 50, 1f)
-    check(before.revision == doc.revision && before.pixels.contentEquals(doc.snapshot(-1).pixels))
+    check(before.revision == doc.revision && before.pixels.contentEquals(doc.snapshot().pixels))
     tap(50, .5f)
     check(thickness(50) == 0 && thickness(20) > 0) { "부분 지우개 픽셀" }
     view.eraser = false

@@ -27,8 +27,7 @@ internal data class CanvasPixelPayload(val rect: Rect, val tiles: List<Int>?, va
     companion object {
         private const val TILE = 32
 
-        fun rectangle(rect: Rect, rgba: ByteArray, width: Int): CanvasPixelPayload {
-            if (rect.width() * rect.height() * 4 == rgba.size) return CanvasPixelPayload(rect, null, rgba)
+        private fun rectangle(rect: Rect, rgba: ByteArray, width: Int): CanvasPixelPayload {
             val data = ByteArray(rect.width() * rect.height() * 4)
             copyRect(rect, rgba, width, data, 0)
             return CanvasPixelPayload(rect, null, data)

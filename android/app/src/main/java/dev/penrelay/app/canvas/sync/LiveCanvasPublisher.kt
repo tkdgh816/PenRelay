@@ -6,6 +6,7 @@ import dev.penrelay.app.canvas.editor.InkStroke
 import dev.penrelay.app.canvas.editor.Sample
 import dev.penrelay.app.canvas.library.record
 
+import android.graphics.Rect
 import android.util.Base64
 import dev.penrelay.session.*
 import org.json.JSONArray
@@ -27,11 +28,8 @@ internal class LiveCanvasPublisher(private val document: CanvasDocument, private
     private var pending: Pair<Long, String>? = null
     private var requested = false
     @Volatile private var visible = initiallyVisible
-    private var ready = false
-    @Volatile private var supportsPixelDelta = false
-    @Volatile private var supportsInkPreview = false
-    @Volatile private var supportsSavedStroke = false
-    @Volatile private var supportsEraserPreview = false
+    // PC가 첫 화면을 요청한 뒤에만 확정 픽셀과 미리보기를 보낸다.
+    @Volatile private var ready = false
     private val wholeEraser = WholeErasePublisher { id, revision, x, y, encoded ->
         val body = header().put("strokeId", id).put("revision", revision.toString())
         if (encoded == null) body.put("action", "eraseTilesReady")
@@ -39,7 +37,6 @@ internal class LiveCanvasPublisher(private val document: CanvasDocument, private
         queue.offerOverlay(body.toString().encodeToByteArray())
     }
     private var notifiedBase = document.overlayBase
-    private var richStroke = false
     private var sendingStroke: String? = null
     private val pendingCancels = ConcurrentLinkedQueue<ByteArray>()
     // 송신 스레드 전용. ACK가 돌아온 버전과 일치할 때만 차분 기준으로 사용한다.
@@ -81,10 +78,6 @@ internal class LiveCanvasPublisher(private val document: CanvasDocument, private
         if (body.optString("epoch") != epoch) return
         if (kind == FrameKind.REQUEST_SNAPSHOT) {
             wholeEraser.stop()
-            supportsEraserPreview = body.optBoolean("eraserPreview1")
-            supportsSavedStroke = body.optBoolean("savedStroke1")
-            supportsInkPreview = body.optBoolean("inkPreview1")
-            supportsPixelDelta = body.optBoolean("pixelDelta1")
             ready = true; pending = null; requested = true
         } else {
             val sent = pending ?: return
@@ -98,35 +91,27 @@ internal class LiveCanvasPublisher(private val document: CanvasDocument, private
     }
     private fun header() = JSONObject().put("doc", document.id).put("epoch", epoch)
     fun wholePreview(gesture: InkStroke, hits: List<InkStroke>) {
-        if (visible && supportsEraserPreview) wholeEraser.update(gesture.id, document.frozen(), hits)
+        if (visible && ready) wholeEraser.update(gesture.id, document.frozen(), hits)
     }
 
     fun preview(ink: InkStroke, action: String, points: List<Sample>, offset: Int) {
         if (ink.brush == Brush.Whole && action == "cancel") {
             wholeEraser.stop()
-            if (visible && supportsEraserPreview) cancelPreview(ink.id)
+            if (visible && ready) cancelPreview(ink.id)
             return
         }
-        if (!visible || (ink.brush.erases && !supportsEraserPreview)) return
-        if (action == "begin") {
-            sendingStroke = ink.id
-            richStroke = supportsInkPreview
-        } else if (sendingStroke != ink.id) return
+        if (!visible || !ready) return
+        if (action == "begin") sendingStroke = ink.id
+        else if (sendingStroke != ink.id) return
         val coords = JSONArray()
-        for (point in points) {
-            val sample = JSONArray().put(point.x.toDouble()).put(point.y.toDouble())
-            if (richStroke) sample.put((point.pressure * 4095f).roundToInt())
-            coords.put(sample)
-        }
+        for (point in points) coords.put(JSONArray().put(point.x.toDouble()).put(point.y.toDouble())
+            .put((point.pressure * 4095f).roundToInt()))
         val body = header().put("strokeId", ink.id).put("action", action).put("points", coords)
-            .put("revision", (document.revision + 1).toString())
-        if (richStroke) body.put("offset", offset)
-        if (action == "begin" || !richStroke) {
-            body.put("width", ink.width.toDouble())
-                .put("color", (ink.color and 0xffffff).toString(16).padStart(6, '0'))
-            if (richStroke) body.put("brush", ink.brush.ordinal).put("texture", ink.texture.ordinal)
-                .put("pressure", ink.pressure).put("strength", ink.pressureStrength)
-        }
+            .put("revision", (document.revision + 1).toString()).put("offset", offset)
+        if (action == "begin") body.put("width", ink.width.toDouble())
+            .put("color", (ink.color and 0xffffff).toString(16).padStart(6, '0'))
+            .put("brush", ink.brush.ordinal).put("texture", ink.texture.ordinal)
+            .put("pressure", ink.pressure).put("strength", ink.pressureStrength)
         val result = queue.offer(FrameKind.STROKE_PREVIEW, body.toString().encodeToByteArray())
         if (result != OfferResult.ACCEPTED) {
             sendingStroke = null
@@ -146,7 +131,7 @@ internal class LiveCanvasPublisher(private val document: CanvasDocument, private
     }
     // 획 저장에 성공한 뒤 호출한다. 큰 획이나 혼잡한 연결은 기존 확정 화면으로 수렴한다.
     fun offerSavedStrokePreview(ink: InkStroke) {
-        if (!visible || !supportsSavedStroke || ink.points.size > 4096) return
+        if (!visible || !ready || ink.points.size > 4096) return
         val body = header().put("action", "saved").put("strokeId", ink.id)
             .put("revision", document.revision.toString()).put("overlayBase", document.overlayBase.toString())
             .put("ink", Base64.encodeToString(ink.record(), Base64.NO_WRAP))
@@ -155,7 +140,7 @@ internal class LiveCanvasPublisher(private val document: CanvasDocument, private
 
     fun notifyOverlayEdit() {
         val base = document.overlayBase
-        if (!visible || !supportsSavedStroke || base == notifiedBase) return
+        if (!visible || !ready || base == notifiedBase) return
         wholeEraser.finish(document.strokeId)
         val body = header().put("previousBase", document.previousOverlayBase.toString()).put("action", "invalidateSaved").put("overlayBase", base.toString())
         if (base == document.revision && document.strokeId.isNotEmpty()) body.put("editId", document.strokeId)
@@ -166,7 +151,7 @@ internal class LiveCanvasPublisher(private val document: CanvasDocument, private
         return !Thread.currentThread().isInterrupted && queue.sendCanvasData(kind,payload)
     }
     private fun publish(base: Long): Boolean {
-        val snap = document.snapshot(base)
+        val snap = document.snapshot()
         val rgba = ByteArray(snap.pixels.size * 4)
         for ((i, argb) in snap.pixels.withIndex()) {
             val p = i * 4
@@ -180,18 +165,17 @@ internal class LiveCanvasPublisher(private val document: CanvasDocument, private
         digest.update(ByteBuffer.allocate(8).putInt(document.width).putInt(document.height).array())
         val hash = digest.digest(rgba).joinToString("") { "%02x".format(it) }
         val transfer = UUID.randomUUID()
-        val optimized = supportsPixelDelta
-        val previous = lastSentPixels?.takeIf { optimized && base >= 0 && base == lastSentRevision }
-        val full = previous == null && snap.full
-        val pixels = if (previous != null)
+        // PC가 확인한 버전의 픽셀이 남아 있으면 차분을, 그렇지 않으면 전체 화면을 보낸다.
+        val previous = lastSentPixels?.takeIf { base >= 0 && base == lastSentRevision }
+        val full = previous == null
+        val payload = (if (previous != null)
             CanvasPixelPayload.changes(previous, snap.pixels, rgba, document.width, document.height)
-        else CanvasPixelPayload.rectangle(snap.rect, rgba, document.width)
-        val payload = if (optimized) pixels.compressIfSmaller() else pixels
+        else CanvasPixelPayload(Rect(0, 0, document.width, document.height), null, rgba)).compressIfSmaller()
         val rect = payload.rect
         val data = payload.bytes
         val length = data.size
         lastSentRevision = snap.revision
-        lastSentPixels = if (optimized) snap.pixels else null
+        lastSentPixels = snap.pixels
         synchronized(this) { pending = snap.revision to hash }
         val ids = JSONArray()
         if (snap.stroke.isNotEmpty()) ids.put(snap.stroke)
@@ -199,7 +183,7 @@ internal class LiveCanvasPublisher(private val document: CanvasDocument, private
             .put("newRev", snap.revision.toString()).put("full", full).put("canvasW", document.width)
             .put("canvasH", document.height).put("rect", JSONArray(listOf(rect.left, rect.top, rect.width(), rect.height())))
             .put("byteLength", length).put("fullHash", hash).put("strokeIds", ids)
-        if (supportsSavedStroke) begin.put("overlayBase", snap.overlayBase.toString())
+            .put("overlayBase", snap.overlayBase.toString())
         payload.tiles?.let { begin.put("tiles", JSONArray(it)) }
         if (payload.compressed) begin.put("encoding", "zlib")
         if (!send(FrameKind.COMMIT_BEGIN, begin.toString().encodeToByteArray())) return false

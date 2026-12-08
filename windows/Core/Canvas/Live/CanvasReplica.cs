@@ -10,7 +10,7 @@ public sealed record CanvasImage(Guid Document, long Revision, int Width, int He
 {
   public long PublishedAt { get; } = System.Diagnostics.Stopwatch.GetTimestamp();
 }
-public sealed record PreviewLine(Guid Id, long Revision, InkStroke Style, int Strength, bool PressureSamples,
+public sealed record PreviewLine(Guid Id, long Revision, InkStroke Style, int Strength,
   ImmutableList<InkSample> Points)
 {
   public ImmutableDictionary<int, EraseTile> Tiles { get; init; } = ImmutableDictionary<int, EraseTile>.Empty;
@@ -93,7 +93,7 @@ public sealed class CanvasReplica
     waitingFull = true;
     completed = null;
     ClearPreviews();
-    return new(FrameKind.RequestSnapshot, JsonSerializer.SerializeToUtf8Bytes(new { epoch, doc = image?.Document, reason, pixelDelta1 = true, inkPreview1 = true, savedStroke1 = true, eraserPreview1 = true }));
+    return new(FrameKind.RequestSnapshot, JsonSerializer.SerializeToUtf8Bytes(new { epoch, doc = image?.Document, reason }));
   }
   public CanvasReply? Accept(Frame frame)
   {
@@ -201,9 +201,8 @@ public sealed class CanvasReplica
         length <= 0 || length >= rawLength) : length != rawLength)
       return Request("픽셀 인코딩 또는 길이 오류");
     var covered = ids.EnumerateArray().Select(s => s.GetGuid()).ToList();
-    long basisForInk = 0;
-    if (body.TryGetProperty("overlayBase", out var field) &&
-      (!long.TryParse(field.GetString(), out basisForInk) || basisForInk < 0 || basisForInk > rev))
+    if (!long.TryParse(body.GetProperty("overlayBase").GetString(), out long basisForInk) ||
+      basisForInk < 0 || basisForInk > rev)
       return Request("획 표시 기준 버전 오류");
     incoming = new() { Id = id, Doc = doc, Revision = rev, Width = width, Height = height,
       Full = full, Compressed = compressed, Regions = regions, Hash = hash.ToLowerInvariant(),
@@ -282,7 +281,7 @@ public sealed class CanvasReplica
         if (bytes.Length > 16 + 4096 * 12) throw new InvalidDataException("저장된 획 표본 한도 초과");
         var style = InkPage.DecodeStroke(bytes, new PageVersion(canvas.Document, revision, canvas.Width, canvas.Height), true)!;
         if (style.Brush == 3) throw new InvalidDataException("저장된 획 표시 도구 오류");
-        var line = new PreviewLine(id, revision, style with { Points = [] }, 100, true, style.Points.ToImmutableList());
+        var line = new PreviewLine(id, revision, style with { Points = [] }, 100, style.Points.ToImmutableList());
         if (revision > canvas.Revision) previews[id] = line;
         else handoff = line; // 픽셀을 먼저 받은 창도 확대 벡터를 기다리는 동안 표시한다.
       }
@@ -325,30 +324,30 @@ public sealed class CanvasReplica
           var rgb = body.GetProperty("color").GetString();
           if (previews.Count >= 32 || !float.IsFinite(width) || width is <= 0 or > 32768 || rgb?.Length != 6 ||
             !uint.TryParse(rgb, System.Globalization.NumberStyles.HexNumber, null, out var color)) return;
-          bool rich = body.TryGetProperty("brush", out var brushValue);
-          byte brush = rich ? brushValue.GetByte() : (byte)0;
-          var texture = rich ? (InkTexture)body.GetProperty("texture").GetByte() : InkTexture.Smooth;
-          int strength = rich ? body.GetProperty("strength").GetInt32() : 100;
+          byte brush = body.GetProperty("brush").GetByte();
+          var texture = (InkTexture)body.GetProperty("texture").GetByte();
+          int strength = body.GetProperty("strength").GetInt32();
+          bool usesPressure = body.GetProperty("pressure").GetBoolean();
           if (brush > 3 || !Enum.IsDefined(texture) || strength is < 0 or > 100 ||
-            (brush == 3 && (texture != InkTexture.Smooth || body.GetProperty("pressure").GetBoolean())))
+            (brush == 3 && (texture != InkTexture.Smooth || usesPressure)))
             throw new InvalidDataException("미리보기 브러시 속성 오류");
-          var style = new InkStroke(brush, color, width, rich && body.GetProperty("pressure").GetBoolean(), [], texture);
-          line = new(id, rev, style, strength, rich, ImmutableList<InkSample>.Empty);
+          var style = new InkStroke(brush, color, width, usesPressure, [], texture);
+          line = new(id, rev, style, strength, ImmutableList<InkSample>.Empty);
         }
         else if (action != "append" || !previews.TryGetValue(id, out line) || rev != line.Revision) return;
 
-        if (line.PressureSamples && body.GetProperty("offset").GetInt32() != line.Points.Count) return;
+        if (body.GetProperty("offset").GetInt32() != line.Points.Count) return;
         // 단일 임시 획과 세션 전체의 메모리 사용량을 제한한다.
         if (previews.Values.Sum(p => p.Points.Count) + points.GetArrayLength() > 1_048_576) return;
         var samples = new InkSample[points.GetArrayLength()];
         int i = 0;
         foreach (var point in points.EnumerateArray())
         {
-          if (point.GetArrayLength() != (line.PressureSamples ? 3 : 2)) throw new InvalidDataException("미리보기 좌표 오류");
+          if (point.GetArrayLength() != 3) throw new InvalidDataException("미리보기 좌표 오류");
           float x = point[0].GetSingle(), y = point[1].GetSingle();
           if (!float.IsFinite(x) || !float.IsFinite(y) || x < 0 || x >= image.Width || y < 0 || y >= image.Height)
             throw new InvalidDataException("문서 범위를 벗어난 미리보기");
-          int pressure = line.PressureSamples ? point[2].GetInt32() : 0;
+          int pressure = point[2].GetInt32();
           if (pressure is < 0 or > 4095) throw new InvalidDataException("미리보기 필압 범위 오류");
           samples[i++] = new(new(x, y), InkStroke.EffectivePressure(pressure / 4095f, line.Strength));
         }
@@ -398,7 +397,7 @@ public sealed class CanvasReplica
       if (!previews.TryGetValue(id, out var line))
       {
         if (previews.Count >= 32) { ClearStagedTiles(); return; }
-        line = new(id, revision, new(4, 0, 1, false, []), 100, false, ImmutableList<InkSample>.Empty);
+        line = new(id, revision, new(4, 0, 1, false, []), 100, ImmutableList<InkSample>.Empty);
       }
       if (line.Revision != revision || line.Style.Brush != 4) throw new InvalidDataException("지우개 묶음 불일치");
       var tiles = line.Tiles.SetItems(stagedTiles);

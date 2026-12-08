@@ -1,8 +1,6 @@
 package dev.penrelay.app.canvas.editor
 
 import android.graphics.Canvas
-import android.graphics.Rect
-import android.graphics.RectF
 import java.util.UUID
 
 internal class CanvasDocument(val width: Int = 1024, val height: Int = 640,
@@ -17,7 +15,6 @@ internal class CanvasDocument(val width: Int = 1024, val height: Int = 640,
     }
     private val image get() = frozen()
     fun draw(canvas: Canvas) = image.draw(canvas)
-    private var rect = Rect()
     var strokeId = ""
         private set
     var previousOverlayBase = initialRevision
@@ -28,10 +25,9 @@ internal class CanvasDocument(val width: Int = 1024, val height: Int = 640,
     private val redoStack = ArrayDeque<List<InkStroke>>()
     val canUndo get() = undoStack.isNotEmpty()
     val canRedo get() = redoStack.isNotEmpty()
-    private fun pageBounds() = RectF(0f,0f,width.toFloat(),height.toFloat())
-    private fun edit(strokes: List<InkStroke>, bounds: RectF, gesture: String, additive: Boolean = false) {
+    private fun edit(strokes: List<InkStroke>, gesture: String, additive: Boolean = false) {
         val before = image.strokes
-        replace(strokes,bounds,gesture,additive)
+        replace(strokes,gesture,additive)
         if (undoStack.size == 64) undoStack.removeFirst()
         undoStack.addLast(before)
         redoStack.clear()
@@ -41,15 +37,13 @@ internal class CanvasDocument(val width: Int = 1024, val height: Int = 640,
     private fun restore(from: ArrayDeque<List<InkStroke>>, to: ArrayDeque<List<InkStroke>>) {
         val strokes = from.lastOrNull() ?: return
         val before = image.strokes
-        replace(strokes,pageBounds(),"")
+        replace(strokes,"")
         from.removeLast()
         to.addLast(before)
     }
-    @Synchronized private fun replace(strokes: List<InkStroke>, bounds: RectF, id: String, additive: Boolean = false) {
+    @Synchronized private fun replace(strokes: List<InkStroke>, id: String, additive: Boolean = false) {
         val next = image.copy(revision = revision + 1, strokes = strokes)
         save(image, next)
-        bounds.roundOut(rect)
-        rect.intersect(0, 0, width, height)
         strokeId = id
         if (!additive) {
             previousOverlayBase = overlayBase
@@ -58,27 +52,22 @@ internal class CanvasDocument(val width: Int = 1024, val height: Int = 640,
         loadedImage = next
     }
     fun clear() {
-        if (image.strokes.isNotEmpty()) edit(emptyList(),pageBounds(),"")
+        if (image.strokes.isNotEmpty()) edit(emptyList(),"")
     }
     fun commit(stroke: InkStroke) {
         require(stroke.brush != Brush.Whole)
-        edit(image.strokes + stroke.copy(layer = revision + 1), stroke.bounds, stroke.id, additive = !stroke.brush.erases)
+        edit(image.strokes + stroke.copy(layer = revision + 1), stroke.id, additive = !stroke.brush.erases)
     }
     fun eraseStrokes(ids: Set<String>, gesture: String) {
         if (ids.isEmpty()) return
-        edit(image.strokes.filterNot { it.id in ids }, pageBounds(), gesture)
+        edit(image.strokes.filterNot { it.id in ids }, gesture)
     }
-    data class Snapshot(val revision: Long, val rect: Rect, val pixels: IntArray, val full: Boolean, val stroke: String, val overlayBase: Long)
-    fun snapshot(base: Long): Snapshot {
-        val baseForOverlay: Long
-        val (page, dirty, last) = synchronized(this) {
-            baseForOverlay = overlayBase
-            Triple(image, Rect(rect), strokeId)
-        }
-        val full = base < 0 || base + 1 != page.revision || dirty.isEmpty
+    class Snapshot(val revision: Long, val pixels: IntArray, val stroke: String, val overlayBase: Long)
+    fun snapshot(): Snapshot {
+        val (page, last, baseForOverlay) = synchronized(this) { Triple(image, strokeId, overlayBase) }
         val pixels = IntArray(width*height)
         val bitmap = page.bitmap(false)
         try { bitmap.getPixels(pixels,0,width,0,0,width,height) } finally { bitmap.recycle() }
-        return Snapshot(page.revision, if (full) Rect(0,0,width,height) else dirty, pixels, full, last, baseForOverlay)
+        return Snapshot(page.revision, pixels, last, baseForOverlay)
     }
 }
