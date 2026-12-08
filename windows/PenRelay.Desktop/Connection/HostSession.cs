@@ -50,7 +50,7 @@ internal sealed class HostSession
       catch (ChannelClosedException) { return null; }
       catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
     }
-    using var identity = SessionListener.OpenHostIdentity();
+    using var identity = HostIdentity.Open();
     await SessionListener.Serve(trust, address, SessionPort, PairingPort, identity, monitor, Replica, Read, report, bindings);
   }
 

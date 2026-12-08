@@ -2,14 +2,13 @@ package dev.penrelay.app
 
 import dev.penrelay.app.canvas.library.CanvasBookViewModel
 import dev.penrelay.app.canvas.library.PageEntry
-import dev.penrelay.app.canvas.sync.LibrarySyncPublisher
-import dev.penrelay.app.canvas.sync.LiveCanvasPublisher
+import dev.penrelay.app.canvas.sync.CanvasLink
 import dev.penrelay.app.canvas.ui.CanvasEditorScreen
 import dev.penrelay.app.connection.ConnectionLibrary
-import dev.penrelay.app.connection.ConnectionProfiles
 import dev.penrelay.app.connection.ConnectionSettings
+import dev.penrelay.app.connection.ConnectionStatusText
 import dev.penrelay.app.connection.PairingInvitation
-import dev.penrelay.app.connection.RouteEditor
+import dev.penrelay.app.connection.RegistrationFlow
 import dev.penrelay.app.connection.TabletConnection
 import dev.penrelay.app.connection.WifiDirectLink
 import dev.penrelay.app.digitizer.DigitizerScreen
@@ -17,14 +16,9 @@ import dev.penrelay.app.digitizer.DigitizerSurface
 import dev.penrelay.app.ui.PenRelayUi
 import dev.penrelay.app.ui.PopupDialogBuilder
 import dev.penrelay.app.ui.WindowInsetsLayout
-import dev.penrelay.app.ui.popupBody
 
 import android.app.AlertDialog
-import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
-import android.text.InputType
 import android.view.WindowManager
 import android.widget.*
 import android.view.View
@@ -37,7 +31,6 @@ import org.json.JSONObject
 import dev.penrelay.session.*
 
 class ConnectionActivity : ComponentActivity() {
-    private val scanner = registerForActivityResult(ScanContract()) { result -> readInvitation(result.contents) }
     private val lanPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val resume = pending
         pending = null
@@ -74,13 +67,11 @@ class ConnectionActivity : ComponentActivity() {
     private val prefs by lazy { getPreferences(MODE_PRIVATE) }
     private lateinit var applied: ConnectionSettings
     private val path get() = applied.path
-    private lateinit var editor: RouteEditor
-    private lateinit var settingsToggle: Button
-    private lateinit var connectToggle: Button
+    private lateinit var home: HomeScreen
+    private lateinit var registration: RegistrationFlow
+    private val editor get() = home.editor
+    private val modeStatus get() = home.modeStatus
     private var workStatus: Button? = null
-    private lateinit var status: TextView
-    private lateinit var statusInfo: TextView
-    private lateinit var modeStatus: TextView
     private var registeredPc: String? = null
     private var pairingNeeded = false
     private var registeringAt: ConnectionSettings? = null
@@ -90,52 +81,48 @@ class ConnectionActivity : ComponentActivity() {
         get() = prefs.getBoolean("disconnected-by-user",false)
         set(value) { prefs.edit().putBoolean("disconnected-by-user",value).apply() }
     private var pending: (() -> Unit)? = null
-    private lateinit var canvasMode: Button
     private fun canvasModeText() = ui.modeText("캔버스", "오프라인 필기 · ${book.title(book.selected)}")
-    private lateinit var form: ScrollView
     @Volatile internal var outbox: SessionOutbox? = null
         private set
     internal var onRoundTrip: ((Long) -> Unit)? = null
     private var desired: TransportMode? = null
     private var surface: DigitizerSurface? = null
     private val canvasView get() = canvasEditor.canvasView
-    private var liveCanvas: LiveCanvasPublisher? = null
     private lateinit var edges: WindowInsetsLayout
     private fun showContent(view: View) {
         edges.removeAllViews()
         edges.addView(view)
     }
-    internal var canvasAck = ""
-        private set
-    internal var onCanvasAck: ((Long,String) -> Unit)? = null
+    private val canvasLink by lazy {
+        CanvasLink(book, ::notice, ::updateCanvasStatus, ::selectPage) { action -> runOnUiThread(action) }
+    }
+    internal val canvasAck get() = canvasLink.ack
+    internal var onCanvasAck: ((Long,String) -> Unit)?
+        get() = canvasLink.onAck
+        set(value) { canvasLink.onAck = value }
     private var canvasNotice = ""
     private var statusDialog: AlertDialog? = null
     private var lastFailure = ""
     private val book by lazy { ViewModelProvider(this)[CanvasBookViewModel::class.java].book }
-    private val document get() = book.document
-    private var librarySync: LibrarySyncPublisher? = null
-    private var syncStatus = ""
     private var connectionLabel = "연결 대기 중"
     private val canvasEditor: CanvasEditorScreen by lazy {
-        CanvasEditorScreen(this, ui, book, { liveCanvas }, ::onCommittedEdit, ::selectPage,
+        CanvasEditorScreen(this, ui, book, { canvasLink.live }, ::onCommittedEdit, ::selectPage,
             ::workCommands, ::returnHome) { requestMode(TransportMode.Digitizer) }
     }
     private val pageActions get() = canvasEditor.pageActions
     private fun onCommittedEdit(deferEdits: Boolean = true) {
         canvasEditor.refreshCommittedPage()
-        liveCanvas?.notifyOverlayEdit()
-        librarySync?.scheduleLibrarySync(deferEdits)
-        liveCanvas?.requestPixelPublish()
+        canvasLink.committedEdit(deferEdits)
         updateCanvasStatus()
     }
     private var restartCanvasMode = false
     private fun selectPage(page: PageEntry) {
         book.select(page)
-        librarySync?.selectionChanged()
+        canvasLink.selectionChanged()
         if (canvasView == null) return
-        val live = liveCanvas != null || restartCanvasMode
+        val live = canvasLink.live != null || restartCanvasMode
         canvasView?.cancelStroke()
-        closeLiveCanvas()
+        canvasLink.closeLive()
         canvasEditor.detach()
         showCanvas()
         val queue = outbox
@@ -157,6 +144,7 @@ class ConnectionActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registration = RegistrationFlow(this, ui, { applied }, ::notice, ::openSettings, ::requestRegistration)
         pageActions.exportId = savedInstanceState?.getString("export-id")
         pageActions.exportRevision = savedInstanceState?.getLong("export-revision", -1) ?: -1
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
@@ -167,17 +155,17 @@ class ConnectionActivity : ComponentActivity() {
             }
         })
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        val wide = resources.configuration.screenWidthDp >= 760
-        val home = ui.column().apply {
-            clipChildren = false
-            clipToPadding = false
-            val side = maxOf(if (wide) 32 else 16, (resources.configuration.screenWidthDp - 1120) / 2)
-            ui.inset(this, side, if (wide) 24 else 16)
-        }
-        form = ScrollView(this).apply { setBackgroundColor(ui.paper); addView(home) }
+        home = HomeScreen(this, ui, prefs, canvasModeText(), HomeActions(
+            openCanvas = { finishEditing { requestMode(TransportMode.Canvas) } },
+            openDigitizer = { finishEditing { requestMode(TransportMode.Digitizer) } },
+            toggleConnection = ::toggleConnection, showConnectionDetails = ::showConnectionDetails,
+            openSettings = ::openSettings, joinDirect = ::beginDirectJoin, applyEditor = { applyEditor() },
+            settingsForProfile = ::settingsForProfile,
+            scanInvitation = { finishEditing(registration::scan) },
+            enterInvitation = { finishEditing(registration::enterManually) }))
         edges = WindowInsetsLayout(this)
         setContentView(edges)
-        showContent(form)
+        showContent(home.form)
         canvasEditor.notesOpen = savedInstanceState?.getBoolean("notes-open") ?: false
         canvasEditor.filmstripOpen = savedInstanceState?.getBoolean("filmstrip") ?: false
         // 모든 모드가 같은 Activity 콘텐츠 루트를 쓰므로 전환·회전 때에도 버튼을 시스템 바 아래에 둔다.
@@ -191,75 +179,7 @@ class ConnectionActivity : ComponentActivity() {
         registered = hostKey != null
         applied = ConnectionSettings.load(prefs)
         registeredPc = prefs.getString("pc-name",null)
-        home.addView(ui.pageTitle(getString(R.string.app_name)))
-        val body = LinearLayout(this).apply {
-            clipChildren = false
-            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            gravity = android.view.Gravity.TOP
-        }
-        home.addView(body)
-        val workspace = ui.column()
-        val connections = ui.column()
-        fun addColumn(column: LinearLayout, weight: Float) {
-            column.clipChildren = false
-            val params = if (wide) LinearLayout.LayoutParams(0,-2,weight) else LinearLayout.LayoutParams(-1,-2)
-            if (wide && column === connections) params.marginStart = ui.dp(16)
-            body.addView(column, params)
-        }
-        fun section(parent: LinearLayout, view: View) {
-            parent.addView(view, LinearLayout.LayoutParams(-1,-2).apply { topMargin = ui.dp(12) })
-        }
-        addColumn(workspace, 1.45f)
-        addColumn(connections, 1f)
-        canvasMode = ui.mode(canvasModeText(), R.drawable.penrelay_nib) {
-            finishEditing { requestMode(TransportMode.Canvas) }
-        }
-        section(workspace, canvasMode)
-        section(workspace, ui.mode(ui.modeText("디지타이저", "선택한 PC 모니터에 펜 입력"), R.drawable.penrelay_monitor) {
-            finishEditing { requestMode(TransportMode.Digitizer) }
-        })
-
-        val setup = ui.card("PC 연결")
-        section(connections, setup)
-        status = ui.label("", 22, ui.ink).also(setup::addView)
-        statusInfo = ui.label("").also(setup::addView)
-        modeStatus = ui.label("").also(setup::addView)
-        val sessionActions = ui.row().also(ui::spaceActions)
-        setup.addView(sessionActions, ui.afterDescription())
-        connectToggle = ui.action("연결", ::toggleConnection).apply { ui.primary(this) }
-        sessionActions.addView(connectToggle)
-        sessionActions.addView(ui.action("상세 정보", ::showConnectionDetails))
-        editor = RouteEditor(ui,prefs,{ beginDirectJoin(scan = true) },{ beginDirectJoin(scan = false) }) { applyEditor() }
-        settingsToggle = ui.action("연결 방식 변경",::openSettings)
-        setup.addView(settingsToggle, LinearLayout.LayoutParams(-1,-2).apply {
-            topMargin = resources.getDimensionPixelSize(R.dimen.action_gap)
-        })
-        setup.addView(editor.panel, LinearLayout.LayoutParams(-1,-2).apply {
-            topMargin = resources.getDimensionPixelSize(R.dimen.action_gap)
-        })
-
-        val profiles = ui.card("연결 프로필", compact = true)
-        section(connections, profiles)
-        profiles.addView(ConnectionProfiles(ui, ConnectionLibrary(prefs), ::settingsForProfile) { profile ->
-            editor.show(profile)
-            updateEditorToggle()
-            settingsToggle.post {
-                settingsToggle.requestRectangleOnScreen(android.graphics.Rect(0, 0, settingsToggle.width, settingsToggle.height))
-            }
-        }.actions)
-
-        val registration = ui.card("PC 등록", compact = true)
-        section(if (wide) workspace else connections, registration)
-        registration.addView(ui.label("PC에서 ‘기기 초대’를 연 뒤 QR 코드를 스캔하세요."))
-        registration.addView(ui.rail(ui.row().apply {
-            ui.spaceActions(this)
-            addView(ui.action("PC 초대 QR 스캔") { finishEditing(::scanInvitation) })
-            addView(ui.action("수동 등록") { finishEditing(::manualRegistration) })
-            addView(ui.action("권한 설정") {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-            })
-        }), ui.afterDescription())
-        savedInstanceState?.getBundle("route-draft")?.let { editor.show(applied,it); updateEditorToggle() }
+        savedInstanceState?.getBundle("route-draft")?.let { editor.show(applied,it); home.updateEditorToggle() }
         connectionLabel = ""
         refreshStatus()
         if (savedInstanceState?.getBoolean("canvas-open") == true) {
@@ -270,74 +190,11 @@ class ConnectionActivity : ComponentActivity() {
             (path == ConnectionPath.Reverse || LanPermission.allowed(this))) beginConnectionAttempt(keepCanvas = canvasView != null)
     }
 
-    private fun scanInvitation() {
-        scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            .setPrompt("PC에서 ‘기기 초대’를 누르고 QR 코드를 비추세요.")
-            .setBeepEnabled(false).setBarcodeImageEnabled(false))
-    }
-
-    private fun readInvitation(scanned: String?) {
-        val contents = scanned ?: run {
-            notice("스캔을 마치지 못했습니다. 카메라 권한을 확인하거나 ‘연결 방식 변경’을 사용하세요.")
-            return
-        }
-        try {
-            val invitation = PairingInvitation.fromQr(contents)
-            val invited = invitation.endpoint
-            PopupDialogBuilder(this).setTitle("이 PC를 등록할까요?")
-                .setMessage("${invitation.pc} · ${invited.host}\n${invited.path.label} · 세션 ${invited.port} · 등록 ${invited.pairingPort}\nPC 지문 ${invitation.fingerprint}")
-                .setNegativeButton("취소", null).setPositiveButton("등록 요청") { _, _ ->
-                    requestRegistration(invitation)
-                }.show()
-        } catch (_: Exception) { notice("이 앱의 PC 초대 코드를 읽을 수 없습니다. PC에서 새 초대를 열고 다시 스캔하세요.") }
-    }
-
-    private fun manualRegistration() {
-        if (applied.host.isBlank() && path != ConnectionPath.Direct) {
-            notice("먼저 연결 방식을 선택하고 PC 주소를 적용하세요.")
-            openSettings()
-            return
-        }
-        val fields = ui.column().apply {
-            ui.inset(this,20,8)
-            addView(ui.label("${applied.path.label} · ${applied.host} · 등록 포트 ${applied.pairingPort}", 16, ui.ink)
-                .apply { setPadding(0, 0, 0, ui.dp(8)) })
-        }
-        fun field(label: String, hidden: Boolean): EditText {
-            fields.addView(ui.label(label))
-            return EditText(this).apply {
-                setSingleLine()
-                isSaveEnabled = false
-                if (hidden) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                fields.addView(this)
-            }
-        }
-        val pin = field("PC 공개키 지문",false)
-        val secret = field("일회용 비밀",true)
-        val dialog = PopupDialogBuilder(this).setTitle("PC 수동 등록")
-            .setView(popupBody(fields)).setNegativeButton("취소",null).setPositiveButton("등록 요청",null).show()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val fingerprint = pin.text.toString().trim().uppercase()
-            val token = secret.text.toString().trim()
-            when {
-                !PairingInvitation.validFingerprint(fingerprint) -> pin.error = "PC 초대 화면의 지문을 확인하세요."
-                !PairingInvitation.validToken(token) -> secret.error = "PC 초대 화면의 일회용 비밀을 확인하세요."
-                else -> { dialog.dismiss(); requestRegistration(PairingInvitation(applied, fingerprint, token, applied.host)) }
-            }
-        }
-    }
     private fun requestRegistration(invitation: PairingInvitation) {
         permitted(invitation.endpoint.path) {
             disconnectedByUser = false
             beginConnectionAttempt(endpoint = invitation.endpoint, invitation = invitation)
         }
-    }
-    private fun updateEditorToggle() {
-        settingsToggle.text = if (editor.open) "연결 방식 접기" else "연결 방식 변경"
-    }
-    private fun closeEditor() {
-        editor.panel.visibility = View.GONE
-        updateEditorToggle()
     }
     private fun settingsForProfile(): ConnectionSettings? {
         if (!editor.open) {
@@ -351,7 +208,7 @@ class ConnectionActivity : ComponentActivity() {
         desired = null
         showForm()
         editor.show(applied)
-        updateEditorToggle()
+        home.updateEditorToggle()
     }
     private fun beginDirectJoin(scan: Boolean) {
         val next = editor.read() ?: return
@@ -359,7 +216,7 @@ class ConnectionActivity : ComponentActivity() {
         disconnect(keepCanvas = canvasView != null)
         applied = next
         next.save(prefs)
-        closeEditor()
+        home.closeEditor()
         permitted(ConnectionPath.Direct) {
             if (scan) {
                 directScanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -378,7 +235,7 @@ class ConnectionActivity : ComponentActivity() {
         notice(message)
     }
     private fun applyEditor(after: () -> Unit = {}) {
-        if (!editor.changed(applied)) { closeEditor(); after(); return }
+        if (!editor.changed(applied)) { home.closeEditor(); after(); return }
         val next = editor.read() ?: return
         val reconnect = tabletConnection.attemptActive && !pairing &&
             (next.path != path || next.host != applied.host || next.port != applied.port)
@@ -388,7 +245,7 @@ class ConnectionActivity : ComponentActivity() {
         applied = next
         ConnectionLibrary(prefs).remember(next)
         next.save(prefs)
-        closeEditor()
+        home.closeEditor()
         connectionLabel = ""
         lastFailure = ""
         canvasNotice = ""
@@ -402,11 +259,11 @@ class ConnectionActivity : ComponentActivity() {
     }
     private fun finishEditing(after: () -> Unit) {
         if (!editor.open) { after(); return }
-        if (!editor.changed(applied)) { closeEditor(); after(); return }
+        if (!editor.changed(applied)) { home.closeEditor(); after(); return }
         PopupDialogBuilder(this).setTitle("연결 방식 변경을 적용할까요?")
             .setMessage("적용하면 새 연결 설정을 사용합니다. 현재 연결 중이면 변경한 주소와 방식으로 다시 연결합니다.")
             .setPositiveButton("적용") { _,_ -> applyEditor(after) }
-            .setNegativeButton("변경 버리기") { _,_ -> closeEditor(); after() }
+            .setNegativeButton("변경 버리기") { _,_ -> home.closeEditor(); after() }
             .setNeutralButton("계속 편집",null).show()
     }
     private fun toggleConnection() {
@@ -422,8 +279,8 @@ class ConnectionActivity : ComponentActivity() {
                 !registered || pairingNeeded -> PopupDialogBuilder(this)
                     .setTitle(if (registered) "PC를 다시 등록해 주세요" else "연결할 PC를 등록해 주세요")
                     .setMessage("PC에서 ‘기기 초대’를 연 뒤 QR 코드를 스캔하거나 초대 정보를 직접 입력하세요.")
-                    .setPositiveButton("QR 스캔") { _,_ -> scanInvitation() }
-                    .setNeutralButton("수동 등록") { _,_ -> manualRegistration() }
+                    .setPositiveButton("QR 스캔") { _,_ -> registration.scan() }
+                    .setNeutralButton("수동 등록") { _,_ -> registration.enterManually() }
                     .setNegativeButton("취소",null).show()
                 applied.host.isBlank() && path != ConnectionPath.Direct -> openSettings()
                 else -> permitted { disconnectedByUser = false; beginConnectionAttempt(keepCanvas = canvasView != null) }
@@ -455,7 +312,7 @@ class ConnectionActivity : ComponentActivity() {
         when (queue.selectMode(mode)) {
             OfferResult.ACCEPTED -> {
                 desired = mode
-                closeLiveCanvas()
+                canvasLink.closeLive()
                 if (mode == TransportMode.Canvas) showCanvas() else showForm()
                 modeStatus.text = "모드 전환 중"
             }
@@ -469,53 +326,19 @@ class ConnectionActivity : ComponentActivity() {
             canvasEditor.detach()
             workStatus = null
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            canvasMode.text = canvasModeText()
-            showContent(form)
+            home.canvasMode.text = canvasModeText()
+            showContent(home.form)
         }
     }
-    private fun closeLibrarySync() {
-        librarySync?.close()
-        librarySync = null
-        syncStatus = ""
-    }
-
-    private fun closeLiveCanvas() {
-        liveCanvas?.close()
-        liveCanvas = null
-        canvasAck = ""
-        updateCanvasStatus()
-    }
-    private val connectionSummary get() = when {
-        outbox != null -> "연결됨"
-        pending != null -> "권한 요청 중"
-        pairing -> "PC 등록 중"
-        tabletConnection.attemptActive -> "연결 시도 중"
-        else -> "연결되지 않음"
-    }
-    private val actionLabel get() = when {
-        outbox != null -> "연결 해제"
-        tabletConnection.attemptActive || pending != null -> "연결 취소"
-        else -> "연결"
-    }
-    private fun connectionInfo(): String {
-        val endpoint = registeringAt ?: applied
-        val addressLabel = when (endpoint.path) {
-            ConnectionPath.Direct -> "Wi-Fi Direct PC 주소"
-            ConnectionPath.Wifi -> "Wi-Fi PC 주소"
-            ConnectionPath.Reverse -> "ADB 루프백 주소"
-            ConnectionPath.Tether -> "USB 테더링 PC 주소"
-        }
-        val pc = if (registered) registeredPc ?: "등록된 PC" else "없음"
-        return listOf("연결 방식 · ${endpoint.path.label}", "등록된 PC · $pc",
-            "$addressLabel · ${if (endpoint.path == ConnectionPath.Direct) directHost.ifBlank { "그룹 연결 시 확인" } else endpoint.host.ifBlank { "미설정" }}",
-            "세션 포트 · ${endpoint.port}     등록 포트 · ${endpoint.pairingPort}",
-            connectionLabel,lastFailure,syncStatus,canvasAck,canvasNotice).filter { it.isNotBlank() }.distinct().joinToString("\n")
-    }
+    private fun statusText() = ConnectionStatusText(outbox != null, pending != null, pairing, tabletConnection.attemptActive,
+        registeringAt ?: applied, registered, registeredPc, directHost, connectionLabel, lastFailure,
+        canvasLink.syncStatus, canvasLink.ack, canvasNotice)
     private fun showConnectionDetails() {
-        statusDialog = PopupDialogBuilder(this).setTitle(connectionSummary).setMessage(connectionInfo())
+        val text = statusText()
+        statusDialog = PopupDialogBuilder(this).setTitle(text.summary).setMessage(text.details)
             .setPositiveButton("닫기",null)
             .setNegativeButton("연결 방식 변경") { _,_ -> openSettings() }
-            .setNeutralButton(actionLabel) { _,_ -> toggleConnection() }
+            .setNeutralButton(text.action) { _,_ -> toggleConnection() }
             .show().apply { setOnDismissListener { if (statusDialog === this) statusDialog = null } }
     }
     private val workStatusText get() = if (outbox != null) "연결됨" else "연결 안 됨"
@@ -531,18 +354,16 @@ class ConnectionActivity : ComponentActivity() {
         addView(ui.toolbarAction("메뉴") {}.apply { setOnClickListener { showMenu(it) } })
     }
     private fun updateCanvasStatus() {
-        val summary = connectionSummary
-        if (status.text != summary) status.text = summary
+        val text = statusText()
+        val summary = text.summary
+        if (home.status.text != summary) home.status.text = summary
         workStatus?.let { if (it.text != workStatusText) it.text = workStatusText }
-        val info = connectionInfo()
-        val endpoint = registeringAt ?: applied
-        val overview = listOf(endpoint.path.label, connectionLabel, lastFailure, canvasNotice)
-            .filter { it.isNotBlank() && it != summary }.distinct().joinToString("\n")
-        if (statusInfo.text != overview) statusInfo.text = overview
-        if (connectToggle.text != actionLabel) connectToggle.text = actionLabel
+        val overview = text.overview
+        if (home.statusInfo.text != overview) home.statusInfo.text = overview
+        if (home.connectToggle.text != text.action) home.connectToggle.text = text.action
         statusDialog?.let {
-            it.setTitle(summary); it.setMessage(info)
-            it.getButton(AlertDialog.BUTTON_NEUTRAL).text = actionLabel
+            it.setTitle(summary); it.setMessage(text.details)
+            it.getButton(AlertDialog.BUTTON_NEUTRAL).text = text.action
         }
     }
     private fun refreshStatus() = updateCanvasStatus()
@@ -564,13 +385,9 @@ class ConnectionActivity : ComponentActivity() {
         val ack = JSONObject(frame.payload.decodeToString())
         if (ack.getString("mode") == "Canvas") {
             restartCanvasMode = false
-            closeLiveCanvas()
+            canvasLink.closeLive()
             canvasNotice = ""
-            val epoch = ack.getString("modeEpoch")
-            liveCanvas = LiveCanvasPublisher(document, queue, epoch, ack.getBoolean("liveCanvas"),
-                loadFailed = { message -> runOnUiThread { if (liveCanvas?.epoch == epoch) notice(message) } }) { revision, hash ->
-                canvasAck = "PC r$revision · $hash"; onCanvasAck?.invoke(revision,hash); updateCanvasStatus()
-            }
+            canvasLink.openLive(queue, ack)
             if (desired == TransportMode.Canvas) showCanvas()
             modeStatus.text = "캔버스 모드"
             return
@@ -602,8 +419,8 @@ class ConnectionActivity : ComponentActivity() {
         directHost = ""
         connectionLabel = ""
         lastFailure = ""
-        closeLibrarySync()
-        closeLiveCanvas()
+        canvasLink.closeLibrary()
+        canvasLink.closeLive()
         canvasNotice = ""
         outbox = null
         desired = if (keepCanvas) TransportMode.Canvas else null
@@ -663,20 +480,14 @@ class ConnectionActivity : ComponentActivity() {
             return
         }
         val wasOnline = outbox != null
-        closeLibrarySync()
+        canvasLink.closeLibrary()
         outbox = null
         restartCanvasMode = false
-        closeLiveCanvas()
+        canvasLink.closeLive()
         if (desired != TransportMode.Canvas) showForm()
         val message = when (event) {
             is ConnectionEvent.Retry -> {
-                val hint = when (endpoint.path) {
-                    ConnectionPath.Reverse -> " · 케이블과 PC의 USB 포트 도구를 확인해 주세요."
-                    ConnectionPath.Tether -> " · USB 테더링과 PC의 USB 주소를 확인해 주세요."
-                    ConnectionPath.Direct -> " · 무선 그룹이 끊겼으면 연결 방식 변경에서 PC 연결 QR을 다시 스캔하거나 코드를 입력하세요."
-                    ConnectionPath.Wifi -> " · 두 기기가 같은 Wi-Fi인지, PC의 연결 대기와 방화벽 허용 여부를 확인하세요."
-                }
-                "${event.reason} · ${event.delayMillis} ms 후 재시도$hint"
+                "${event.reason} · ${event.delayMillis} ms 후 재시도${ConnectionStatusText.retryHint(endpoint.path)}"
             }
             ConnectionEvent.PermissionRequired -> "LAN 권한 설정 후 다시 연결해 주세요."
             ConnectionEvent.PairingRequired -> { pairingNeeded = true; "PC에서 새 초대를 열고 태블릿으로 스캔하세요." }
@@ -687,23 +498,11 @@ class ConnectionActivity : ComponentActivity() {
     }
 
     private fun dispatchSessionFrame(frame: Frame) {
-        if (outbox?.id != frame.sessionId) return
+        val queue = outbox ?: return
+        if (queue.id != frame.sessionId) return
         when (frame.kind) {
-            FrameKind.PAGE_REPLY -> {
-                val reply = JSONObject(frame.payload.decodeToString())
-                if (reply.has("liveCanvas")) {
-                    liveCanvas?.takeIf { it.epoch == reply.optString("epoch") }
-                        ?.setVisible(reply.getBoolean("liveCanvas"))
-                } else if (reply.optBoolean("ready")) {
-                    librarySync?.close()
-                    librarySync = LibrarySyncPublisher(book,outbox!!,reply.getJSONObject("strokeSync"),
-                        reconnect = { tabletConnection.retrySession(frame.sessionId) }) { syncStatus = it; refreshStatus() }
-                    librarySync?.scheduleLibrarySync()
-                } else if (reply.has("select")) {
-                    val target = book.documents().firstOrNull { it.id == reply.optString("select") }
-                    if (target != null && target !== book.selected) selectPage(target)
-                    else librarySync?.selectionChanged()
-                } else librarySync?.reply(reply)
+            FrameKind.PAGE_REPLY -> canvasLink.pageReply(JSONObject(frame.payload.decodeToString()), queue) {
+                tabletConnection.retrySession(frame.sessionId)
             }
             FrameKind.MODE_ACK -> openAcknowledgedMode(frame)
             FrameKind.CANVAS_ACK, FrameKind.REQUEST_SNAPSHOT -> {
@@ -713,10 +512,7 @@ class ConnectionActivity : ComponentActivity() {
                     notice("PC의 캔버스 응답을 읽을 수 없어 연결을 중지했습니다.")
                     return
                 }
-                if (liveCanvas?.epoch == body.optString("epoch")) {
-                    liveCanvas?.reply(frame.kind, body)
-                    updateCanvasStatus()
-                }
+                canvasLink.canvasReply(frame.kind, body)
             }
             else -> Unit
         }

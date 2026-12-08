@@ -246,9 +246,11 @@ internal static class LoopbackHost
       int pen = 0, canvas = 0;
       try
       {
-        SessionControl.Run(session, token,
-          frame => { if (frame.Kind != FrameKind.PenBatch) throw new InvalidOperationException("펜 경로 오류"); pen++; },
-          frame => { if (frame.Kind != FrameKind.StrokePreview) throw new InvalidOperationException("Canvas 경로 오류"); canvas++; });
+        SessionControl.Run(session, token, new()
+        {
+          Digitizer = frame => { if (frame.Kind != FrameKind.PenBatch) throw new InvalidOperationException("펜 경로 오류"); pen++; },
+          Canvas = frame => { if (frame.Kind != FrameKind.StrokePreview) throw new InvalidOperationException("Canvas 경로 오류"); canvas++; },
+        });
       }
       catch (Exception e) when (e is IOException or ObjectDisposedException or SocketException) { }
       if (pen != (i == 0 ? 1 : 0) || canvas != pen) throw new InvalidOperationException("모드별 전달 횟수 오류");

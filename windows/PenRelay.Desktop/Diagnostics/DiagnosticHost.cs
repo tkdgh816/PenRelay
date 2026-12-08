@@ -37,10 +37,10 @@ internal static class DiagnosticHost
     string keyName = temporary ? "PenRelay.Test." + Guid.NewGuid().ToString("N") : "PenRelay.Host.v1";
     try
     {
-      using var identity = SessionListener.OpenHostIdentity(keyName);
+      using var identity = HostIdentity.Open(keyName);
       if (temporary)
       {
-        using var reopened = SessionListener.OpenHostIdentity(keyName);
+        using var reopened = HostIdentity.Open(keyName);
         if (TrustedConnections.Fingerprint(identity) != TrustedConnections.Fingerprint(reopened))
           throw new InvalidOperationException("저장된 PC 키 지문 불일치");
       }
