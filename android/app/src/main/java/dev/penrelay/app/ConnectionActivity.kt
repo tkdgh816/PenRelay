@@ -680,6 +680,7 @@ class ConnectionActivity : ComponentActivity() {
             }
             ConnectionEvent.PermissionRequired -> "LAN 권한 설정 후 다시 연결해 주세요."
             ConnectionEvent.PairingRequired -> { pairingNeeded = true; "PC에서 새 초대를 열고 태블릿으로 스캔하세요." }
+            ConnectionEvent.VersionMismatch -> "두 앱의 버전을 맞춰 주세요. 태블릿 앱과 PC 앱을 같은 버전으로 설치한 뒤 다시 연결해 주세요."
             else -> return
         }
         failure(message, wasOnline)

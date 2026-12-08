@@ -161,7 +161,7 @@ internal static class LoopbackHost
         session.Receive(_ => throw new InvalidOperationException("위반 프레임 처리기 호출: " + scenario));
         throw new InvalidOperationException("프로토콜 오류 누락: " + scenario);
       }
-      catch (InvalidDataException)
+      catch (Exception error) when (error is InvalidDataException or ProtocolVersionException)
       {
         // 시험 코드가 Dispose하기 전에 상대가 실제 종료를 관찰해야 한다.
         if (await Console.In.ReadLineAsync(token) != "closed " + scenario) throw new IOException("종료 확인 실패");
@@ -194,7 +194,7 @@ internal static class LoopbackHost
       var id = Guid.NewGuid();
       byte[] body = scenario == "body" ? "{}"u8.ToArray() : JsonSerializer.SerializeToUtf8Bytes(new
       {
-        major = scenario == "major" ? 2 : 1, minor = scenario == "minor" ? 1 : 0,
+        major = scenario == "major" ? 2 : 1, minor = scenario == "minor" ? 0 : 1,
         limits = new { maxPayload = FrameCodec.MaxPayload }
       });
       using var bytes = new MemoryStream();

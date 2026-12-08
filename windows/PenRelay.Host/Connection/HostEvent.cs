@@ -3,7 +3,7 @@ namespace PenRelay.Host;
 public enum HostEventKind
 {
   Ready, Invitation, ApprovalRequested, Registered, RegistrationDeclined, Revoked,
-  Authenticating, Connected, Disconnected, ConnectionError, WirelessWaiting, WirelessError, CommandHelp, Notice
+  Authenticating, Connected, Disconnected, ConnectionError, VersionMismatch, WirelessWaiting, WirelessError, CommandHelp, Notice
 }
 
 public sealed record HostEvent(HostEventKind Kind, string Message)

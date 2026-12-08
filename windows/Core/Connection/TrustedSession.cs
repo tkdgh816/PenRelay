@@ -4,8 +4,13 @@ using System.Text.Json;
 
 namespace PenRelay.Core;
 
+// 태블릿 앱이 이 PC 앱과 같은 프로토콜 버전을 제시하지 않았다.
+public sealed class ProtocolVersionException() : IOException("두 앱의 버전을 맞춰 주세요. 태블릿 앱과 PC 앱의 버전이 다릅니다.");
+
 public sealed class TrustedSession : IDisposable
 {
+  // 프레임 형식이나 필수 필드가 바뀌어 이전 앱과 통신할 수 없게 되면 올린다.
+  public const byte ProtocolMajor = 1, ProtocolMinor = 1;
   public Guid Id { get; } = Guid.NewGuid();
   public string PeerFingerprint => lease.Peer.Pin;
   private readonly SslStream tls;
@@ -27,13 +32,24 @@ public sealed class TrustedSession : IDisposable
       if (header.Kind != FrameKind.Hello || header.SessionId != Guid.Empty || header.Sequence != 0)
         throw new InvalidDataException("첫 프레임은 빈 세션 ID와 순번 0의 Hello여야 합니다.");
     }, cancellation);
-    var session = new TrustedSession(tls, lease, ValidateHello(hello.Payload));
+    HashSet<string> modes;
+    try { modes = ValidateHello(hello.Payload); }
+    catch (ProtocolVersionException)
+    {
+      // 버전이 다른 앱도 이유를 표시할 수 있도록 종료 이유를 알린 뒤 닫는다.
+      var reason = JsonSerializer.SerializeToUtf8Bytes(new { reason = "version", major = ProtocolMajor, minor = ProtocolMinor });
+      using var close = new MemoryStream();
+      FrameCodec.Write(close, new Frame(FrameKind.Close, Guid.Empty, 0, NowUs(), reason));
+      await tls.WriteAsync(close.GetBuffer().AsMemory(0, (int)close.Length), cancellation);
+      throw;
+    }
+    var session = new TrustedSession(tls, lease, modes);
     using var metadata = JsonDocument.Parse(hello.Payload);
     var root = metadata.RootElement;
     if (root.TryGetProperty("deviceName", out var name) && name.ValueKind == JsonValueKind.String)
       session.PeerName = string.Concat(name.GetString()!.Where(c => !char.IsControl(c)).Take(64)).Trim();
     if (string.IsNullOrWhiteSpace(session.PeerName)) session.PeerName = "태블릿";
-    var body = JsonSerializer.SerializeToUtf8Bytes(new { major = 1, minor = 0, pc = Environment.MachineName, limits = new { maxPayload = FrameCodec.MaxPayload } });
+    var body = JsonSerializer.SerializeToUtf8Bytes(new { major = ProtocolMajor, minor = ProtocolMinor, pc = Environment.MachineName, limits = new { maxPayload = FrameCodec.MaxPayload } });
     using var welcome = new MemoryStream();
     FrameCodec.Write(welcome, new Frame(FrameKind.Welcome, session.Id, 0, NowUs(), body));
     await tls.WriteAsync(welcome.GetBuffer().AsMemory(0, (int)welcome.Length), cancellation);
@@ -58,9 +74,9 @@ public sealed class TrustedSession : IDisposable
         if (version.ValueKind != JsonValueKind.Object || !ReadVersionByte(version, "major", out byte major)
           || !ReadVersionByte(version, "minor", out byte minor))
           throw new InvalidDataException("Hello의 버전 형식 오류");
-        common |= major == 1 && minor == 0;
+        common |= major == ProtocolMajor && minor == ProtocolMinor;
       }
-      if (!common) throw new InvalidDataException("공통 프로토콜 버전 없음");
+      if (!common) throw new ProtocolVersionException();
       var offered = new HashSet<string>(StringComparer.Ordinal);
       foreach (var mode in modes.EnumerateArray())
       {

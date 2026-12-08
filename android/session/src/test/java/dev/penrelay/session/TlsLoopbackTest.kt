@@ -85,6 +85,7 @@ class TlsLoopbackTest {
                             negotiated.receive()
                         }
                         assertFalse(error is SocketTimeoutException, scenario)
+                        assertEquals(scenario in listOf("major", "minor"), error is VersionMismatchException, scenario)
                         val failedDuringHandshake = scenario in listOf("major", "minor", "body", "zero-id", "welcome-sequence")
                         assertEquals(failedDuringHandshake, session == null, scenario)
                         assertEquals("client-closed " + scenario, pipe.readLine())
@@ -220,18 +221,18 @@ class TlsLoopbackTest {
                 assertEquals("TLSv1.3", socket.session.protocol)
                 when (scenario) {
                     "major" -> sendHello(socket, """[{"major":2,"minor":0}]""")
-                    "minor" -> sendHello(socket, """[{"major":1,"minor":1}]""")
+                    "minor" -> sendHello(socket, """[{"major":1,"minor":0}]""")
                     "versions" -> sendHello(socket, """[{"major":1,"minor":"0"}]""")
                     "first-frame" -> FrameCodec.write(socket.outputStream,
                         Frame(FrameKind.PING, UUID(0, 0), 0uL, nowUs(), "{}".encodeToByteArray()))
                     else -> {
-                        sendHello(socket, """[{"major":1,"minor":3},{"major":1,"minor":0}]""")
+                        sendHello(socket, """[{"major":1,"minor":3},{"major":1,"minor":1}]""")
                         val welcome = requireNotNull(FrameCodec.read(socket.inputStream))
                         assertEquals(FrameKind.WELCOME, welcome.kind)
                         assertNotEquals(previousId, welcome.sessionId)
                         val selected = JsonParser.parseString(welcome.payload.decodeToString()).asJsonObject
                         assertEquals(1, selected["major"].asInt)
-                        assertEquals(0, selected["minor"].asInt)
+                        assertEquals(1, selected["minor"].asInt)
                         fun ping(id: UUID, seq: ULong) = Frame(FrameKind.PING, id, seq, nowUs(), "{}".encodeToByteArray())
                         val current = ping(welcome.sessionId, 1uL)
                         when (scenario) {
@@ -247,6 +248,16 @@ class TlsLoopbackTest {
                         }
                     }
                 }
+                if (scenario == "major" || scenario == "minor") {
+                    // 버전이 다르면 세션 없이 이유를 담은 Close를 받은 뒤 연결이 닫힌다.
+                    val refusal = requireNotNull(FrameCodec.read(socket.inputStream))
+                    assertEquals(FrameKind.CLOSE, refusal.kind)
+                    assertEquals(UUID(0, 0), refusal.sessionId)
+                    val reason = JsonParser.parseString(refusal.payload.decodeToString()).asJsonObject
+                    assertEquals("version", reason["reason"].asString)
+                    assertEquals(1, reason["major"].asInt)
+                    assertEquals(1, reason["minor"].asInt)
+                }
                 expectEnd { FrameCodec.read(socket.inputStream) }
                 command("closed " + scenario)
                 println("Windows 수신 거부 및 상대 종료 관찰: " + scenario)
@@ -254,7 +265,7 @@ class TlsLoopbackTest {
         }
     }
 
-    private fun sendHello(socket: SSLSocket, versions: String = """[{"major":1,"minor":0}]""") {
+    private fun sendHello(socket: SSLSocket, versions: String = """[{"major":1,"minor":1}]""") {
         val payload = """{"versions":$versions,"modes":["Digitizer"],"sensorCaps":[]}"""
         val wire = ByteArrayOutputStream()
         FrameCodec.write(wire, Frame(FrameKind.HELLO, UUID(0, 0), 0uL, nowUs(), payload.encodeToByteArray()))

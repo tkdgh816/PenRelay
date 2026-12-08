@@ -9,6 +9,9 @@ import java.io.IOException
 import java.util.UUID
 import javax.net.ssl.SSLSocket
 
+// PC 앱이 이 태블릿 앱과 같은 프로토콜 버전을 받지 않았다.
+class VersionMismatchException : IOException("두 앱의 버전을 맞춰 주세요. 태블릿 앱과 PC 앱의 버전이 다릅니다.")
+
 class ClientSession private constructor(private val socket: SSLSocket, val id: UUID, val maxPayload: Int, val pc: String?) : Closeable {
     private val readGate = Any()
     private val writeGate = Any()
@@ -48,6 +51,9 @@ class ClientSession private constructor(private val socket: SSLSocket, val id: U
     override fun close() = socket.close()
 
     companion object {
+        // 프레임 형식이나 필수 필드가 바뀌어 이전 앱과 통신할 수 없게 되면 올린다.
+        private const val MAJOR = 1
+        private const val MINOR = 1
         private val json = GsonBuilder().setStrictness(Strictness.STRICT).create()
         private val emptyId = UUID(0, 0)
         private val origin = System.nanoTime()
@@ -56,7 +62,7 @@ class ClientSession private constructor(private val socket: SSLSocket, val id: U
         internal fun negotiate(socket: SSLSocket, modes: List<String>, sensorCaps: List<String>): ClientSession {
             try {
                 val hello = JsonObject().apply {
-                    add("versions", json.toJsonTree(listOf(mapOf("major" to 1, "minor" to 0))))
+                    add("versions", json.toJsonTree(listOf(mapOf("major" to MAJOR, "minor" to MINOR))))
                     add("modes", json.toJsonTree(modes))
                     add("sensorCaps", json.toJsonTree(sensorCaps))
                     addProperty("deviceName", android.os.Build.MODEL)
@@ -64,12 +70,20 @@ class ClientSession private constructor(private val socket: SSLSocket, val id: U
                 FrameCodec.write(socket.getOutputStream(), Frame(FrameKind.HELLO, emptyId, 0uL, nowUs(),
                     json.toJson(hello).encodeToByteArray()))
                 val welcome = FrameCodec.read(socket.getInputStream()) { kind, id, sequence ->
-                    if (kind != FrameKind.WELCOME || id == emptyId || sequence != 0uL)
+                    // 버전이 다른 PC는 세션을 열지 않고 이유를 담은 Close를 보낸다.
+                    val refused = kind == FrameKind.CLOSE && id == emptyId
+                    if ((!refused && (kind != FrameKind.WELCOME || id == emptyId)) || sequence != 0uL)
                         throw IOException("첫 응답은 새 세션 ID와 순번 0의 Welcome이어야 합니다.")
-                } ?: throw EOFException("Welcome 수신 전 종료")
+                } ?: throw EOFException("PC가 응답 없이 연결을 닫았습니다. 두 앱의 버전이 같은지 확인해 주세요.")
                 val body = json.fromJson(welcome.payload.decodeToString(throwOnInvalidSequence = true), JsonObject::class.java)
                     ?: throw IOException("빈 Welcome")
-                if (number(body, "major") != 1 || number(body, "minor") != 0) throw IOException("제안하지 않은 프로토콜 버전")
+                if (welcome.kind == FrameKind.CLOSE) {
+                    val reason = body.get("reason")?.takeIf { it.isJsonPrimitive }?.asString
+                    throw if (reason == "version") VersionMismatchException() else IOException("PC가 연결을 거절했습니다.")
+                }
+                val major = number(body, "major") ?: throw IOException("Welcome의 버전 누락")
+                val minor = number(body, "minor") ?: throw IOException("Welcome의 버전 누락")
+                if (major != MAJOR || minor != MINOR) throw VersionMismatchException()
                 val limits = body.get("limits")?.takeIf { it.isJsonObject }?.asJsonObject ?: throw IOException("limits 누락")
                 val max = number(limits, "maxPayload") ?: throw IOException("잘못된 maxPayload")
                 if (max < 2) throw IOException("잘못된 maxPayload")

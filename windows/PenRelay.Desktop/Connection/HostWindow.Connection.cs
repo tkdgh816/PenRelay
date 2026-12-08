@@ -214,6 +214,16 @@ public sealed partial class HostWindow
 
       Error(message);
     }
+    else if (hostEvent.Kind == HostEventKind.VersionMismatch)
+    {
+      if (!Model.PeerOnline && Model.Phase != HostPhase.Disconnected)
+      {
+        Model.ShowPhase(HostPhase.Failed, "버전 불일치");
+      }
+
+      Issue.Message = message;
+      Issue.IsOpen = true;
+    }
     else if (hostEvent.Kind == HostEventKind.Connected)
     {
       Model.ShowPhase(HostPhase.Connected, "연결됨");

@@ -173,6 +173,7 @@ class WifiCheck : Instrumentation() {
                             is ConnectionEvent.Retry -> { check(++tries <= 5); status("RETRY " + it.delayMillis) }
                             ConnectionEvent.PairingRequired -> { authStopped = true; status("REPAIR") }
                             ConnectionEvent.PermissionRequired -> error("LAN 권한 필요")
+                            ConnectionEvent.VersionMismatch -> error("앱 버전 불일치")
                         }
                     })
                 runner.use { it.run() }

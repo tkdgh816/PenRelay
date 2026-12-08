@@ -112,6 +112,8 @@ public static class SessionListener
           timeout.CancelAfter(limit);
           await handle(socket, timeout.Token);
         }
+        catch (ProtocolVersionException error)
+        { if (!stop.IsCancellationRequested) report(new(HostEventKind.VersionMismatch, error.Message)); }
         catch (Exception error) when (error is IOException or SocketException or OperationCanceledException
           or ObjectDisposedException or System.Security.Authentication.AuthenticationException
           or InvalidDataException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException
