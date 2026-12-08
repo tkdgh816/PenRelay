@@ -41,4 +41,4 @@
 
 - [개발 동기](docs/PRODUCT_VISION.md) · [프로젝트 명세](docs/PROJECT_SPEC.md)
 - [개발 환경과 빌드](docs/DEVELOPMENT.md) · [아키텍처](docs/ARCHITECTURE.md) · [통신 프로토콜](docs/PROTOCOL.md)
-- [기술 결정](docs/DECISIONS.md) · [로드맵](docs/ROADMAP.md) · [시험 계획과 실기기 기록](docs/TEST_PLAN.md)
+- [기술 결정](docs/DECISIONS.md) · [로드맵](docs/ROADMAP.md) · [시험 계획](docs/TEST_PLAN.md) · [시험 기록](docs/TEST_LOG.md) · [변경 이력](docs/CHANGELOG.md)
