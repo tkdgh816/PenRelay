@@ -86,6 +86,9 @@ class TlsLoopbackTest {
                         }
                         assertFalse(error is SocketTimeoutException, scenario)
                         assertEquals(scenario in listOf("major", "minor"), error is VersionMismatchException, scenario)
+                        // 상대가 2.0이면 태블릿이, 1.0이면 PC가 이전 버전이다.
+                        if (scenario == "major") assertTrue(error.message.orEmpty().contains("태블릿 앱을 업데이트"), scenario)
+                        if (scenario == "minor") assertTrue(error.message.orEmpty().contains("PC 앱을 업데이트"), scenario)
                         val failedDuringHandshake = scenario in listOf("major", "minor", "body", "zero-id", "welcome-sequence")
                         assertEquals(failedDuringHandshake, session == null, scenario)
                         assertEquals("client-closed " + scenario, pipe.readLine())

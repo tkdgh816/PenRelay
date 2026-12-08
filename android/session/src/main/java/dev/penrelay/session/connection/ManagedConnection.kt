@@ -19,7 +19,7 @@ sealed interface ConnectionEvent {
     data class Retry(val delayMillis: Long, val reason: String) : ConnectionEvent
     data object PermissionRequired : ConnectionEvent
     data object PairingRequired : ConnectionEvent
-    data object VersionMismatch : ConnectionEvent
+    data class VersionMismatch(val message: String) : ConnectionEvent
 }
 
 internal fun retryDelay(attempt: Int, jitter: Double = Random.nextDouble()): Long {
@@ -63,7 +63,7 @@ class ManagedConnection(
                     }
                     if (error is VersionMismatchException) {
                         // 같은 앱끼리 다시 시도해도 결과가 같으므로 재접속을 멈춘다.
-                        onEvent(ConnectionEvent.VersionMismatch)
+                        onEvent(ConnectionEvent.VersionMismatch(error.message.orEmpty()))
                         return
                     }
                     val delay = retryDelay(attempt)

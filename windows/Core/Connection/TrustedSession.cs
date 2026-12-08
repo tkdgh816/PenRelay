@@ -4,8 +4,10 @@ using System.Text.Json;
 
 namespace PenRelay.Core;
 
-// 태블릿 앱이 이 PC 앱과 같은 프로토콜 버전을 제시하지 않았다.
-public sealed class ProtocolVersionException() : IOException("두 앱의 버전을 맞춰 주세요. 태블릿 앱과 PC 앱의 버전이 다릅니다.");
+// 태블릿 앱이 이 PC 앱과 같은 프로토콜 버전을 제시하지 않았다. 앱 버전이 달라도 프로토콜 버전이 같으면 연결된다.
+public sealed class ProtocolVersionException(bool tabletIsNewer) : IOException(tabletIsNewer
+  ? "PC 앱이 태블릿 앱보다 이전 버전이라 연결할 수 없습니다. PC 앱을 업데이트해 주세요."
+  : "태블릿 앱이 PC 앱보다 이전 버전이라 연결할 수 없습니다. 태블릿 앱을 업데이트해 주세요.");
 
 public sealed class TrustedSession : IDisposable
 {
@@ -68,15 +70,16 @@ public sealed class TrustedSession : IDisposable
       if (!root.TryGetProperty("modes", out var modes) || modes.ValueKind != JsonValueKind.Array
         || !root.TryGetProperty("sensorCaps", out var caps) || caps.ValueKind != JsonValueKind.Array)
         throw new InvalidDataException("Hello의 모드 또는 센서 기능 목록이 없습니다.");
-      bool common = false;
+      bool common = false, newer = false;
       foreach (var version in versions.EnumerateArray())
       {
         if (version.ValueKind != JsonValueKind.Object || !ReadVersionByte(version, "major", out byte major)
           || !ReadVersionByte(version, "minor", out byte minor))
           throw new InvalidDataException("Hello의 버전 형식 오류");
         common |= major == ProtocolMajor && minor == ProtocolMinor;
+        newer |= major > ProtocolMajor || (major == ProtocolMajor && minor > ProtocolMinor);
       }
-      if (!common) throw new ProtocolVersionException();
+      if (!common) throw new ProtocolVersionException(newer);
       var offered = new HashSet<string>(StringComparer.Ordinal);
       foreach (var mode in modes.EnumerateArray())
       {
