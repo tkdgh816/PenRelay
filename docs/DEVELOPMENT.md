@@ -51,14 +51,13 @@ Set-Location android
 
 ## 직접 배포본 만들기
 
-Windows는 Windows SDK 10.0.26100.0와 현재 사용자 인증서 저장소의 코드서명 인증서를 사용합니다. Android는 릴리스 키와 키 저장소 암호를 사용합니다. 저장소 루트에서 실행하기 전에 `$thumbprint`에는 코드 서명 인증서의 지문, `$keystore`에는 Android 키 저장소 경로를 지정합니다. 설치 파일은 `artifacts/direct/` 아래 각 플랫폼의 버전 폴더에 생성됩니다.
+Windows는 Windows SDK 10.0.26100.0를 사용합니다. 두 앱 모두 현재 사용자 인증서 저장소(`Cert:\CurrentUser\My`)의 코드서명 인증서로 서명하며 암호를 입력하지 않습니다. Android 서명에는 `keytool`이 PATH에 있어야 합니다. 저장소 루트에서 실행하기 전에 `$thumbprint`에 그 인증서의 지문을 지정합니다. 인증서를 바꾸면 태블릿이 다른 앱으로 보므로 기존 앱을 지우고 다시 설치해야 합니다. 설치 파일은 `artifacts/direct/` 아래 각 플랫폼의 버전 폴더에 생성됩니다.
 
 ```powershell
 .\windows\Installer\Build-Msix.ps1 -CertificateThumbprint $thumbprint
 # 두 런타임을 포함한 배포본이 필요할 때
 .\windows\Installer\Build-Msix.ps1 -CertificateThumbprint $thumbprint -SelfContained
-# PENRELAY_KEYSTORE_PASSWORD 환경 변수로 키 저장소 암호를 전달합니다.
-.\android\Build-Release.ps1 -KeyStore $keystore -Alias penrelay
+.\android\Build-Release.ps1 -CertificateThumbprint $thumbprint
 ```
 
 ## Canvas 전용 창으로 시작하기
