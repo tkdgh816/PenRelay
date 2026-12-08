@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:PenRelay.Desktop">
   <Grid x:Name="CanvasLayout"
-        RowSpacing="4"
+        RowSpacing="8"
         ColumnSpacing="12"
         SizeChanged="ResizeLibrary">
     <Grid.ColumnDefinitions>
@@ -37,20 +37,27 @@
     <Grid x:Name="ToolbarRow"
           Grid.Column="1"
           Grid.Row="1"
+          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+          BorderThickness="1" CornerRadius="8" Padding="8,4"
           SizeChanged="ToolbarResized">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="2*" />
+        <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="2*" />
+        <ColumnDefinition Width="1.8*" />
       </Grid.ColumnDefinitions>
       <ContentPresenter x:Name="NavigationCommands"
                         VerticalAlignment="Center" />
       <TextBlock x:Name="CurrentPageTitle"
                  Grid.Column="1"
                  Style="{ThemeResource BodyStrongTextBlockStyle}"
-                 TextAlignment="Center"
+                 TextAlignment="Left"
                  VerticalAlignment="Center"
-                 Margin="4,0"
+                 Margin="12,4"
                  MaxLines="1"
                  TextTrimming="CharacterEllipsis" />
       <CommandBar x:Name="Commands"
@@ -101,16 +108,16 @@
     <Grid x:Name="Drawing"
           Grid.Row="3"
           Grid.Column="1"
-          Background="#E6E5E9"
+          Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
+          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
           CornerRadius="8">
       <local:CanvasViewer x:Name="Live" />
       <StackPanel x:Name="Empty"
                   Spacing="8"
                   HorizontalAlignment="Center"
                   VerticalAlignment="Center"
-                  Padding="16"
-                  RequestedTheme="Light">
-        <SymbolIcon Symbol="Pictures" />
+                  Padding="16">
+        <FontIcon Glyph="&#xEB9F;" FontSize="32" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
         <TextBlock Text="태블릿의 페이지를 기다리는 중"
                    FontSize="20"
                    FontWeight="SemiBold"

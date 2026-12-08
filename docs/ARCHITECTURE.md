@@ -30,16 +30,15 @@ Android는 문서 ID, 단조 증가 revision, 확정 픽셀, 진행 중 획을 �
 
 ## 저장소와 UI 경계
 
-| 위치 | 현재 또는 생성 시점 | 책임 |
+| 수정할 기능 | 처음 읽을 코드 | 상태와 다음 호출 |
 | --- | --- | --- |
-| android/sensor-diagnostics, android/gradle | Phase 0 | 센서 기록과 Gradle Wrapper |
-| android/session, windows/Core | Phase 1 | 프레임 코덱, 등록·상호 TLS 연결. Android는 기기 키와 PC 지문을, Windows는 신뢰 목록과 활성 세션의 수명을 관리 |
-| windows/SessionFixture | Phase 1 | 공통 벡터, 루프백 시험 상대, 개발용 LAN 호스트 명령과 사용자 키 관리 |
-| windows/PenRelay.Desktop, windows/global.json | Phase 0 | XAML/Win2D 및 장치 생성 검증, SDK 선택 |
-| docs | 현재 | 플랫폼 공통 계약과 실험 기록 기준 |
-| android/app | Phase 1 | 수동 주소 입력·기기 등록·LAN 권한 요청·RTT와 연결 상태 표시. 이후 펜과 캔버스 화면을 연결 |
-| windows/PenRelay.Desktop, windows/Installer | Phase 5 | HostWindow와 HostViewModel이 제품 셸, HostSession이 인증 호스트와 USB 매핑 수명, CanvasViewer가 본창·오버레이의 Win2D 표시, 기본 배포는 경량 개발판 MSIX이며 WiX는 사용자별 MSI를 담당 |
-| tests/fixtures | Phase 1 | 동일 바이트 스트림·가상 펜 트레이스·픽셀을 양쪽 테스트가 소비 |
-| artifacts | 시험 때 로컬 생성 | 익명 시험 로그·해시. Git 제외 |
+| Android 연결·등록 | [ConnectionActivity](../android/app/src/main/java/dev/penrelay/app/ConnectionActivity.kt) → [TabletConnection](../android/app/src/main/java/dev/penrelay/app/connection/TabletConnection.kt) | Activity가 권한과 사용자 선택을 전달한다. TabletConnection이 연결 시도와 취소 수명을 소유하고, 세대가 일치하는 결과를 UI 스레드로 보낸다. `:session`이 인증·재접속·프레임 큐를 담당한다. |
+| Android Digitizer | [DigitizerScreen](../android/app/src/main/java/dev/penrelay/app/digitizer/DigitizerScreen.kt) → [DigitizerSurface](../android/app/src/main/java/dev/penrelay/app/digitizer/DigitizerSurface.kt) | 모드 승인 시 받은 모니터 범위로 입력면을 만든다. 입력면이 접촉과 보정을 추적하고 화면이 해당 epoch의 펜 배치를 큐에 넣는다. |
+| Android Canvas | [CanvasEditorScreen](../android/app/src/main/java/dev/penrelay/app/canvas/ui/CanvasEditorScreen.kt) → [CanvasSurface](../android/app/src/main/java/dev/penrelay/app/canvas/editor/CanvasSurface.kt) → [CanvasDocument](../android/app/src/main/java/dev/penrelay/app/canvas/editor/CanvasDocument.kt) | 진행 중 획은 View에 속한다. PageBook이 연결한 StrokeStore의 트랜잭션이 성공하면 문서가 확정 이미지와 편집 이력을 교체한다. |
+| Canvas 동기화 | [LiveCanvasPublisher](../android/app/src/main/java/dev/penrelay/app/canvas/sync/LiveCanvasPublisher.kt) · [LibrarySyncPublisher](../android/app/src/main/java/dev/penrelay/app/canvas/sync/LibrarySyncPublisher.kt) | 실시간 게시자는 모드 epoch와 픽셀 ACK를 추적한다. 보관함 게시자는 세션에서 별도의 배치와 저장 커서를 추적한다. |
+| Windows 호스트와 펜 입력 | [HostWindow 연결 화면](../windows/PenRelay.Desktop/Connection/HostWindow.Connection.cs) → [HostSession](../windows/PenRelay.Desktop/Connection/HostSession.cs) → [SessionListener](../windows/PenRelay.Host/Connection/SessionListener.cs) → [SessionControl](../windows/Core/Protocol/SessionControl.cs) | 리스너가 등록·인증 세션을 열고 Core가 인증 lease 안에서 모드와 순서를 검사한다. DigitizerPen이 접촉 상태를 변경하고 MonitorPen이 선택한 모니터에 주입한다. |
+| Windows Canvas | [CanvasReplica](../windows/Core/Canvas/Live/CanvasReplica.cs) · [PageLibrary](../windows/Core/Canvas/Library/PageLibrary.cs) → [CanvasWorkspace](../windows/PenRelay.Desktop/CanvasWorkspace.xaml.cs) | 실시간 복제본은 검증된 이미지와 임시 미리보기를 소유한다. 보관함 수신기는 기기별 확정 기록을 저장한다. 화면은 현재 페이지 선택과 읽기 요청의 취소를 담당한다. |
+
+Android 앱은 `:session`을 참조한다. `:sensor-diagnostics`는 원시 센서 기록용 독립 앱이다. Windows의 Desktop과 SessionFixture는 모두 PenRelay.Host와 Core를 참조한다. SessionFixture의 CLI와 Desktop의 진단 창은 같은 진단 호스트 어댑터를 사용한다. PenFixture는 Win32 펜 구조체 선언을 제품과 공유하는 로컬 진단 실행기다.
 
 제품 셸은 NavigationView와 Frame을 사용한다. Dashboard에서 페어링 상대·연결·활성 모드를 확인하고, Digitizer에서 모니터/비율/보정을 설정한다. Canvas는 읽기 전용, Settings는 네트워크·신뢰 기기 해제·테마, Diagnostics는 센서 유효성·지연·오류를 제공한다. 연결 실패 시 InfoBar에 원인과 재연결/재페어링 동작을 표시한다. 밝은/어두운/시스템 테마와 고대비는 테마 리소스를 따른다. 오버레이는 같은 CanvasReplica를 구독하는 별도 창이다. 항상 위와 클릭 통과는 본창에서 켜고 끄며 재실행 시 꺼진 상태로 시작한다. [NavigationView](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview)

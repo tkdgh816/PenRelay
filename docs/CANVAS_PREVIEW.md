@@ -48,40 +48,40 @@ CV-01과 CV-02의 적용 대상으로, P3-C 실기기 관찰 시 아래 동작�
 
 ## 0.11.7 변경 파일과 패키지
 
-- Android 입력과 지우기 판정 · [CanvasSurface.kt](../android/app/src/main/java/dev/penrelay/app/CanvasSurface.kt), [StrokeHitIndex.kt](../android/app/src/main/java/dev/penrelay/app/StrokeHitIndex.kt), [InkPage.kt](../android/app/src/main/java/dev/penrelay/app/InkPage.kt)
-- Android 전송 · [CanvasPublisher.kt](../android/app/src/main/java/dev/penrelay/app/CanvasPublisher.kt), [WholeErasePublisher.kt](../android/app/src/main/java/dev/penrelay/app/WholeErasePublisher.kt), [ConnectionActivity.kt](../android/app/src/main/java/dev/penrelay/app/ConnectionActivity.kt)
-- Windows 수신과 그리기 · [CanvasReplica.cs](../windows/Core/CanvasReplica.cs), [PreviewDrawing.cs](../windows/PenRelay.Desktop/PreviewDrawing.cs)
+- Android 입력과 지우기 판정 · [CanvasSurface.kt](../android/app/src/main/java/dev/penrelay/app/canvas/editor/CanvasSurface.kt), [StrokeHitIndex.kt](../android/app/src/main/java/dev/penrelay/app/canvas/editor/StrokeHitIndex.kt), [InkPage.kt](../android/app/src/main/java/dev/penrelay/app/canvas/editor/InkPage.kt)
+- Android 전송 · [LiveCanvasPublisher.kt](../android/app/src/main/java/dev/penrelay/app/canvas/sync/LiveCanvasPublisher.kt), [WholeErasePublisher.kt](../android/app/src/main/java/dev/penrelay/app/canvas/sync/WholeErasePublisher.kt), [ConnectionActivity.kt](../android/app/src/main/java/dev/penrelay/app/ConnectionActivity.kt)
+- Windows 수신과 그리기 · [CanvasReplica.cs](../windows/Core/Canvas/Live/CanvasReplica.cs), [PreviewDrawing.cs](../windows/PenRelay.Desktop/Canvas/PreviewDrawing.cs)
 - 패키지 버전 · [build.gradle.kts](../android/app/build.gradle.kts), [Build-Release.ps1](../android/Build-Release.ps1), [AppxManifest.xml](../windows/Installer/AppxManifest.xml)
 - 동작과 전송 규약 · [README](../README.md), 이 문서, [프로토콜](PROTOCOL.md), [기술 결정](DECISIONS.md)
 - 패키지 · `artifacts/direct/0.11.7.0/Pen Studio-0.11.7.apk`, `artifacts/direct/0.11.7.0/Pen Studio-0.11.7.0-x64-Dev.msix`
 
 ## Android 0.11.6 변경 파일과 패키지
 
-- 표시 모드와 전송 주기 · [CanvasSurface.kt](../android/app/src/main/java/dev/penrelay/app/CanvasSurface.kt), [설정 이전](../android/app/src/main/java/dev/penrelay/app/ConnectionActivity.kt)
+- 표시 모드와 전송 주기 · [CanvasSurface.kt](../android/app/src/main/java/dev/penrelay/app/canvas/editor/CanvasSurface.kt), [설정 이전](../android/app/src/main/java/dev/penrelay/app/canvas/ui/CanvasEditorScreen.kt)
 - 패키지 버전 · [build.gradle.kts](../android/app/build.gradle.kts), [Build-Release.ps1](../android/Build-Release.ps1)
 - 동작 안내와 결정 · [README](../README.md), 이 문서, [기술 결정](DECISIONS.md)
 - 릴리스 APK · `artifacts/direct/0.11.6.0/Pen Studio-0.11.6.apk`
 
 ## 0.11.5 변경 파일과 패키지
 
-- Android 필기 확정 및 화면 전송 · [CanvasSurface.kt](../android/app/src/main/java/dev/penrelay/app/CanvasSurface.kt), [CanvasPublisher.kt](../android/app/src/main/java/dev/penrelay/app/CanvasPublisher.kt), [ConnectionActivity.kt](../android/app/src/main/java/dev/penrelay/app/ConnectionActivity.kt), [InkPage.kt](../android/app/src/main/java/dev/penrelay/app/InkPage.kt), [SessionOutbox.kt](../android/session/src/main/java/dev/penrelay/session/SessionOutbox.kt)
-- Windows 수신과 화면 교체 · [CanvasReplica.cs](../windows/Core/CanvasReplica.cs), [CanvasViewer.xaml.cs](../windows/PenRelay.Desktop/CanvasViewer.xaml.cs)
+- Android 필기 확정 및 화면 전송 · [CanvasSurface.kt](../android/app/src/main/java/dev/penrelay/app/canvas/editor/CanvasSurface.kt), [LiveCanvasPublisher.kt](../android/app/src/main/java/dev/penrelay/app/canvas/sync/LiveCanvasPublisher.kt), [ConnectionActivity.kt](../android/app/src/main/java/dev/penrelay/app/ConnectionActivity.kt), [InkPage.kt](../android/app/src/main/java/dev/penrelay/app/canvas/editor/InkPage.kt), [SessionOutbox.kt](../android/session/src/main/java/dev/penrelay/session/protocol/SessionOutbox.kt)
+- Windows 수신과 화면 교체 · [CanvasReplica.cs](../windows/Core/Canvas/Live/CanvasReplica.cs), [CanvasViewer.xaml.cs](../windows/PenRelay.Desktop/CanvasViewer.xaml.cs)
 - 패키지 버전 · [build.gradle.kts](../android/app/build.gradle.kts), [Build-Release.ps1](../android/Build-Release.ps1), [AppxManifest.xml](../windows/Installer/AppxManifest.xml)
 - 전송 형식과 결정 · [프로토콜](PROTOCOL.md), [기술 결정](DECISIONS.md)
 - 패키지 · `artifacts/direct/0.11.5.0/Pen Studio-0.11.5.apk`, `artifacts/direct/0.11.5.0/Pen Studio-0.11.5.0-x64-Dev.msix`
 
 ## Android 0.11.4 변경 파일과 패키지
 
-- 완성된 획 우선 표시의 후속 전송 주기 · [CanvasSurface.kt](../android/app/src/main/java/dev/penrelay/app/CanvasSurface.kt)
+- 완성된 획 우선 표시의 후속 전송 주기 · [CanvasSurface.kt](../android/app/src/main/java/dev/penrelay/app/canvas/editor/CanvasSurface.kt)
 - Android 패키지 버전과 출력 경로 · [build.gradle.kts](../android/app/build.gradle.kts) · [Build-Release.ps1](../android/Build-Release.ps1)
 - 동작과 근거 · 이 문서와 [D-26](DECISIONS.md#d-26--캔버스-미리보기의-시점과-필압-전송-cv-02)
 - 릴리스 APK · `artifacts/direct/0.11.4.0/Pen Studio-0.11.4.apk`
 
 ## 0.11.3 변경 파일과 패키지
 
-- Android 표시 설정과 입력 처리 · [PageActions.kt](../android/app/src/main/java/dev/penrelay/app/PageActions.kt) · [ConnectionActivity.kt](../android/app/src/main/java/dev/penrelay/app/ConnectionActivity.kt) · [CanvasSurface.kt](../android/app/src/main/java/dev/penrelay/app/CanvasSurface.kt)
-- Android 전송과 취소 · [CanvasPublisher.kt](../android/app/src/main/java/dev/penrelay/app/CanvasPublisher.kt) · [SessionOutbox.kt](../android/session/src/main/java/dev/penrelay/session/SessionOutbox.kt)
-- Windows 수신과 그리기 · [CanvasReplica.cs](../windows/Core/CanvasReplica.cs) · [InkPage.cs](../windows/Core/InkPage.cs) · [CanvasViewer.xaml.cs](../windows/PenRelay.Desktop/CanvasViewer.xaml.cs) · [InkDrawing.cs](../windows/PenRelay.Desktop/InkDrawing.cs) · [PreviewDrawing.cs](../windows/PenRelay.Desktop/PreviewDrawing.cs)
+- Android 표시 설정과 입력 처리 · [PageActions.kt](../android/app/src/main/java/dev/penrelay/app/canvas/ui/PageActions.kt) · [ConnectionActivity.kt](../android/app/src/main/java/dev/penrelay/app/ConnectionActivity.kt) · [CanvasSurface.kt](../android/app/src/main/java/dev/penrelay/app/canvas/editor/CanvasSurface.kt)
+- Android 전송과 취소 · [LiveCanvasPublisher.kt](../android/app/src/main/java/dev/penrelay/app/canvas/sync/LiveCanvasPublisher.kt) · [SessionOutbox.kt](../android/session/src/main/java/dev/penrelay/session/protocol/SessionOutbox.kt)
+- Windows 수신과 그리기 · [CanvasReplica.cs](../windows/Core/Canvas/Live/CanvasReplica.cs) · [InkPage.cs](../windows/Core/Canvas/InkPage.cs) · [CanvasViewer.xaml.cs](../windows/PenRelay.Desktop/CanvasViewer.xaml.cs) · [InkDrawing.cs](../windows/PenRelay.Desktop/Canvas/InkDrawing.cs) · [PreviewDrawing.cs](../windows/PenRelay.Desktop/Canvas/PreviewDrawing.cs)
 - 기존 시험 코드의 호출 형식 반영 · [CanvasEditorCheck.kt](../android/app/src/androidTest/java/dev/penrelay/app/CanvasEditorCheck.kt) · [CanvasChecks.cs](../windows/SessionFixture/CanvasChecks.cs)
 - 패키지 버전 · [build.gradle.kts](../android/app/build.gradle.kts) · [Build-Release.ps1](../android/Build-Release.ps1) · [AppxManifest.xml](../windows/Installer/AppxManifest.xml)
 - 관련 명세와 결정 · [PROJECT_SPEC.md](../docs/PROJECT_SPEC.md) · [PROTOCOL.md](../docs/PROTOCOL.md) · [DECISIONS.md](../docs/DECISIONS.md)

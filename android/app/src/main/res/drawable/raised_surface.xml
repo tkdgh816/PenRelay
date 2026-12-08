@@ -1,0 +1,8 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android" android:paddingMode="stack">
+    <item android:id="@+id/surface_shadow" android:drawable="@drawable/surface_shadow"/>
+    <item android:id="@+id/surface_face" android:right="@dimen/shadow_right" android:bottom="@dimen/shadow_bottom"
+        android:drawable="@drawable/dialog_face"/>
+    <item android:id="@+id/surface_highlight" android:right="@dimen/shadow_right" android:bottom="@dimen/shadow_bottom">
+        <drawable class="dev.penrelay.app.SurfaceHighlight" android:radius="14dp"/>
+    </item>
+</layer-list>

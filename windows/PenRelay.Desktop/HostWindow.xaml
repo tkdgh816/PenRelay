@@ -4,7 +4,14 @@
   <Window.SystemBackdrop><MicaBackdrop/></Window.SystemBackdrop>
   <Grid x:Name="Shell">
     <Grid.Resources>
-      <DataTemplate x:Key="ConnectionHeader"><TextBlock Text="{Binding}" FontWeight="Bold" Margin="0,0,0,4"/></DataTemplate>
+      <!-- fluent-2: 탐색은 NavigationView, 세션과 등록은 독립된 작업 영역으로 구성한다. -->
+      <Style x:Key="WorkPanel" TargetType="Border">
+        <Setter Property="Padding" Value="20"/>
+        <Setter Property="CornerRadius" Value="{ThemeResource OverlayCornerRadius}"/>
+        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}"/>
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+      </Style>
     </Grid.Resources>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <TitleBar Height="48" x:Name="TitleDrag" Title="{x:Bind local:App.ProductName}" AutomationProperties.Name="펜 릴레이 제목 표시줄">
@@ -24,14 +31,16 @@
         </Button>
       </TitleBar.RightHeader>
     </TitleBar>
-    <NavigationView Grid.Row="1" x:Name="Nav" AlwaysShowHeader="False" PaneDisplayMode="Auto" IsBackButtonVisible="Collapsed" IsSettingsVisible="False" SelectionChanged="Navigate" OpenPaneLength="198" PaneTitle="{x:Bind local:App.ProductName}">
+    <NavigationView Grid.Row="1" x:Name="Nav" AlwaysShowHeader="False" PaneDisplayMode="Auto" IsBackButtonVisible="Collapsed" IsSettingsVisible="False" SelectionChanged="Navigate" OpenPaneLength="196" CompactModeThresholdWidth="620" ExpandedModeThresholdWidth="1040">
       <NavigationView.MenuItems>
         <NavigationViewItem Content="대시보드" Tag="dashboard" Icon="Home" AccessKey="1"/>
         <NavigationViewItem x:Name="CanvasItem" Content="캔버스" Tag="canvas" Icon="Pictures" AccessKey="2" ToolTipService.ToolTip="캔버스에 쓰기 · 태블릿의 필기를 PC에서 보기"/>
         <NavigationViewItem x:Name="DigitizerItem" Content="디지타이저" Tag="digitizer" Icon="Edit" AccessKey="3" ToolTipService.ToolTip="PC에 펜 입력 · 선택한 모니터에서 필기"/>
+      </NavigationView.MenuItems>
+      <NavigationView.FooterMenuItems>
         <NavigationViewItem Content="설정" Tag="settings" Icon="Setting" AccessKey="4"/>
         <NavigationViewItem Content="진단" Tag="diagnostics" Icon="Help" AccessKey="5"/>
-      </NavigationView.MenuItems>
+      </NavigationView.FooterMenuItems>
       <Grid x:Name="PageLayout" Padding="32,24,32,24">
         <VisualStateManager.VisualStateGroups>
           <VisualStateGroup>
@@ -45,78 +54,92 @@
         </VisualStateManager.VisualStateGroups>
         <Frame x:Name="Pages" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False"/>
         <Grid x:Name="PageStore" Visibility="Collapsed">
-          <ScrollViewer x:Name="Dashboard" HorizontalScrollMode="Disabled"><StackPanel Spacing="12" HorizontalAlignment="Stretch">
-              <Grid Padding="24,18" CornerRadius="16" ColumnSpacing="16">
-                <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#231F40" Offset="0"/><GradientStop Color="#463B87" Offset="1"/></LinearGradientBrush></Grid.Background>
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel Spacing="4">
-                  <TextBlock Text="Galaxy Tab  /  Windows" Foreground="#CAC2FF" FontWeight="SemiBold"/>
-                  <TextBlock Text="{x:Bind local:App.ProductName}" Foreground="White" FontSize="34" FontWeight="Bold"/>
-                </StackPanel>
-                <Image Grid.Column="1" Width="64" Height="64" Source="ms-appx:///Assets/PenRelay.png"/>
-              </Grid>
-              <Grid ColumnSpacing="10">
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                <Border Grid.ColumnSpan="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="12" Padding="16"><StackPanel Spacing="6">
-                    <FontIcon Glyph="&#xE7F4;" HorizontalAlignment="Left" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
-                    <TextBlock Text="대상 모니터" FontWeight="SemiBold" FontSize="18"/>
-                    <TextBlock Text="{x:Bind Model.Monitor,Mode=OneWay}" TextWrapping="Wrap"/>
-                </StackPanel></Border>
-              </Grid>
-              <Grid x:Name="Connections" ColumnSpacing="16" RowSpacing="8" SizeChanged="ConnectionsResized">
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition x:Name="InviteColumn" Width="0"/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <StackPanel Spacing="8">
-                  <TextBlock Text="기기 연결" FontSize="22" FontWeight="SemiBold"/>
-                  <TextBlock x:Name="NextStep" Text="태블릿과 PC를 같은 Wi-Fi에 연결하세요. 아래에서 PC 주소와 S펜을 사용할 모니터를 선택한 뒤 ‘연결 대기 시작’을 누르세요." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-                  <ComboBox x:Name="Route" Margin="0,10,0,4" HeaderTemplate="{StaticResource ConnectionHeader}" Header="연결 방식" AutomationProperties.AutomationId="Route" HorizontalAlignment="Stretch" SelectionChanged="RouteChanged"/>
-                  <TextBlock x:Name="RouteHelp" TextWrapping="Wrap"/>
-                  <StackPanel x:Name="DirectJoinPanel" Spacing="4" Visibility="Collapsed">
-                    <TextBlock Text="Wi-Fi Direct 연결 QR" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                    <canvas:CanvasControl x:Name="DirectQr" MaxWidth="224" Height="224" HorizontalAlignment="Stretch" ClearColor="White" Draw="DrawQr" AutomationProperties.Name="무선 그룹에 참여하기 위한 PC 연결 QR"/>
-                    <TextBlock x:Name="DirectCode" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+          <ScrollViewer x:Name="Dashboard" HorizontalScrollMode="Disabled">
+            <StackPanel Spacing="16" MaxWidth="1080" HorizontalAlignment="Stretch">
+              <TextBlock Text="대시보드" Style="{ThemeResource TitleTextBlockStyle}"/>
+              <Border Style="{StaticResource WorkPanel}">
+                <StackPanel Spacing="10">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <FontIcon Glyph="&#xE839;" FontSize="20" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"/>
+                    <TextBlock Text="{x:Bind Model.Connection,Mode=OneWay}" Style="{ThemeResource SubtitleTextBlockStyle}"/>
                   </StackPanel>
-                  <ComboBox x:Name="Address" Margin="0,10,0,4" HeaderTemplate="{StaticResource ConnectionHeader}" Header="PC 대기 주소" HorizontalAlignment="Stretch" SelectionChanged="SelectionEdited"/>
-                  <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                    <TextBox x:Name="SessionPortInput" Margin="0,10,0,4" HeaderTemplate="{StaticResource ConnectionHeader}" Header="세션 포트" InputScope="Number" MaxLength="5"/>
-                    <TextBox x:Name="PairingPortInput" Margin="0,10,0,4" HeaderTemplate="{StaticResource ConnectionHeader}" Grid.Column="1" Header="등록 포트" InputScope="Number" MaxLength="5"/>
-                  </Grid>
-                  <ComboBox x:Name="Target" Margin="0,10,0,4" HeaderTemplate="{StaticResource ConnectionHeader}" Header="펜 입력을 받을 모니터" HorizontalAlignment="Stretch" SelectionChanged="SelectionEdited"/>
-                  <InfoBar x:Name="ConnectionIssue" Severity="Error" Title="연결 대기를 시작할 수 없습니다" IsOpen="False" AutomationProperties.LiveSetting="Assertive"/>
+                  <TextBlock x:Name="NextStep" Text="PC 주소와 대상 모니터를 선택한 뒤 연결 대기를 시작하세요." TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button x:Name="Start" Content="연결 대기 시작" Click="StartHost" Style="{ThemeResource AccentButtonStyle}"/>
                     <Button x:Name="Stop" Content="연결 대기 중지" Click="StopHost" IsEnabled="False"/>
-                    <Button x:Name="Refresh" Content="목록 새로 고침" Click="RefreshLists"/>
                   </StackPanel>
+                  <InfoBar x:Name="ConnectionIssue" Severity="Error" Title="연결 대기를 시작할 수 없습니다" IsOpen="False" AutomationProperties.LiveSetting="Assertive"/>
                 </StackPanel>
-                <StackPanel x:Name="InvitationPanel" Grid.Row="1" Spacing="8">
-                  <TextBlock Text="태블릿 등록" FontSize="22" FontWeight="SemiBold"/>
-                  <TextBlock Text="처음 연결하는 태블릿은 QR 코드로 초대하세요." TextWrapping="Wrap"/>
-                  <StackPanel Orientation="Horizontal" Spacing="8">
+              </Border>
+              <Grid x:Name="Connections" RowSpacing="12" SizeChanged="ConnectionsResized">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition x:Name="InviteColumn" Width="0"/></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <Border Style="{StaticResource WorkPanel}" VerticalAlignment="Top">
+                  <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="8">
+                      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                      <TextBlock Text="연결 설정" Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                      <Button x:Name="Refresh" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" Click="RefreshLists"
+                              AutomationProperties.Name="목록 새로 고침" ToolTipService.ToolTip="목록 새로 고침"><SymbolIcon Symbol="Refresh"/></Button>
+                    </Grid>
+                    <ComboBox x:Name="Route" Header="연결 방식" AutomationProperties.AutomationId="Route" HorizontalAlignment="Stretch" SelectionChanged="RouteChanged"/>
+                    <TextBlock x:Name="RouteHelp" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"/>
+                    <StackPanel x:Name="DirectJoinPanel" Spacing="6" Visibility="Collapsed">
+                      <TextBlock Text="Wi-Fi Direct 연결 QR" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                      <canvas:CanvasControl x:Name="DirectQr" MaxWidth="224" Height="224" HorizontalAlignment="Stretch" ClearColor="White" Draw="DrawQr" AutomationProperties.Name="무선 그룹에 참여하기 위한 PC 연결 QR"/>
+                      <TextBlock x:Name="DirectCode" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                    </StackPanel>
+                    <ComboBox x:Name="Address" Header="PC 대기 주소" HorizontalAlignment="Stretch" SelectionChanged="SelectionEdited"/>
+                    <ComboBox x:Name="Target" Header="펜 입력을 받을 모니터" HorizontalAlignment="Stretch" SelectionChanged="SelectionEdited"/>
+                    <Expander x:Name="Ports" Header="포트 설정" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                      <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <TextBox x:Name="SessionPortInput" Header="세션 포트" InputScope="Number" MaxLength="5"/>
+                        <TextBox x:Name="PairingPortInput" Grid.Column="1" Header="등록 포트" InputScope="Number" MaxLength="5"/>
+                      </Grid>
+                    </Expander>
+                  </StackPanel>
+                </Border>
+                <Border x:Name="InvitationPanel" Grid.Row="1" Style="{StaticResource WorkPanel}" VerticalAlignment="Top">
+                  <StackPanel Spacing="10">
+                    <TextBlock Text="태블릿 등록" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+                    <TextBlock Text="연결 대기를 시작한 뒤, 처음 연결할 태블릿을 초대하세요." TextWrapping="Wrap"/>
                     <Button x:Name="Invite" Content="기기 초대" Click="InviteDevice" IsEnabled="False"/>
+                    <canvas:CanvasControl x:Name="InviteQr" MaxWidth="288" Height="288" HorizontalAlignment="Stretch" ClearColor="White" Draw="DrawQr" Visibility="Collapsed" AutomationProperties.Name="태블릿으로 스캔할 일회용 등록 QR 코드"/>
+                    <TextBlock x:Name="Pairing" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite"/>
                     <Button x:Name="Approve" Content="지문 확인 후 승인" Click="ApproveDevice" IsEnabled="False"/>
+                    <TextBlock x:Name="Ready" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                   </StackPanel>
-                  <canvas:CanvasControl x:Name="InviteQr" MaxWidth="320" Height="320" HorizontalAlignment="Stretch" ClearColor="White" Draw="DrawQr" Visibility="Collapsed" AutomationProperties.Name="태블릿으로 스캔할 일회용 등록 QR 코드"/>
-                  <TextBlock x:Name="Pairing" TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite"/>
-                  <TextBlock x:Name="Ready" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                </StackPanel>
+                </Border>
               </Grid>
-          </StackPanel></ScrollViewer>
-          <ScrollViewer x:Name="Digitizer"><StackPanel Spacing="12">
-              <TextBlock x:Name="ScreenName" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
-              <TextBlock Text="PC에 펜 입력 · 태블릿에서 ‘디지타이저’를 선택하고 검은 입력면에 S펜으로 쓰세요. 90° 회전, 비율 전환, 세 점 보정으로 위치를 맞출 수 있습니다." TextWrapping="Wrap"/>
-              <Button Content="대상 모니터 선택" Click="GoDashboard"/>
-              <ComboBox x:Name="Rotation" Header="시작 방향" SelectionChanged="MappingChanged"><x:String>0°</x:String><x:String>90°</x:String><x:String>180°</x:String><x:String>270°</x:String></ComboBox>
+            </StackPanel>
+          </ScrollViewer>
+          <ScrollViewer x:Name="Digitizer">
+            <StackPanel MaxWidth="800" Spacing="16" HorizontalAlignment="Left">
+              <TextBlock Text="디지타이저" Style="{ThemeResource TitleTextBlockStyle}"/>
+              <Border Style="{StaticResource WorkPanel}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="대상 모니터" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                  <TextBlock x:Name="ScreenName" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap"/>
+                  <TextBlock Text="태블릿에서 디지타이저를 열고 검은 입력면에 S펜으로 쓰세요." TextWrapping="Wrap"/>
+                  <Button Content="대상 모니터 선택" Click="GoDashboard"/>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="입력 매핑" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+              <settings:SettingsCard Header="시작 방향" HeaderIcon="Rotate">
+                <ComboBox x:Name="Rotation" AutomationProperties.Name="시작 방향" SelectionChanged="MappingChanged"><x:String>0°</x:String><x:String>90°</x:String><x:String>180°</x:String><x:String>270°</x:String></ComboBox>
+              </settings:SettingsCard>
               <CheckBox x:Name="Aspect" Content="시작할 때 종횡비 유지" Click="MappingEdited"/>
               <CheckBox x:Name="Calibrate" Content="다음 호스트 시작 후 태블릿에서 세 점 보정"/>
-          </StackPanel></ScrollViewer>
+            </StackPanel>
+          </ScrollViewer>
           <Grid x:Name="CanvasPage">
             <local:CanvasWorkspace x:Name="Workspace"/>
           </Grid>
           <Grid x:Name="Settings">
             <ScrollViewer MaxWidth="960" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
               <StackPanel Spacing="4">
+                <TextBlock Text="설정" Style="{ThemeResource TitleTextBlockStyle}" Margin="0,0,0,12"/>
                 <TextBlock Text="일반" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="0,4"/>
                 <settings:SettingsCard Header="테마" HeaderIcon="FontColor">
                   <ComboBox x:Name="ThemeChoice" AutomationProperties.Name="테마" SelectionChanged="ThemeChanged">
@@ -149,10 +172,19 @@
               </StackPanel>
             </ScrollViewer>
           </Grid>
-          <ScrollViewer x:Name="Diagnostics"><StackPanel Spacing="12">
-              <TextBlock Text="{x:Bind Model.Diagnostic,Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+          <ScrollViewer x:Name="Diagnostics">
+            <StackPanel Spacing="16">
+              <TextBlock Text="진단" Style="{ThemeResource TitleTextBlockStyle}"/>
+              <Border Style="{StaticResource WorkPanel}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="펜 입력" Style="{ThemeResource SubtitleTextBlockStyle}"/>
+                  <TextBlock Text="{x:Bind Model.Diagnostic,Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                </StackPanel>
+              </Border>
+              <TextBlock Text="세션 기록" Style="{ThemeResource SubtitleTextBlockStyle}"/>
               <TextBlock x:Name="History" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-          </StackPanel></ScrollViewer>
+            </StackPanel>
+          </ScrollViewer>
         </Grid>
       </Grid>
     </NavigationView>

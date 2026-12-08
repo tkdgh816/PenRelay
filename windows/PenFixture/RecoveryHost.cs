@@ -1,5 +1,5 @@
 using System.IO.Pipes;
-using PenRelay.Desktop;
+using PenRelay.Native;
 
 internal static partial class Program
 {

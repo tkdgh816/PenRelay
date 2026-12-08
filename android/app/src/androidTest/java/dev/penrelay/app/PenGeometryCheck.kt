@@ -1,5 +1,7 @@
 package dev.penrelay.app
 
+import dev.penrelay.app.digitizer.DigitizerSurface
+
 import android.content.Context
 import android.os.SystemClock
 import android.view.InputDevice
@@ -7,10 +9,10 @@ import android.view.MotionEvent
 import org.json.JSONObject
 import kotlin.math.abs
 
-internal fun checkPenSurface(context: Context) {
+internal fun checkDigitizerSurface(context: Context) {
     val samples = mutableListOf<JSONObject>()
     fun surface(key: String? = null, aspect: Boolean = true, calibrate: Boolean = false) =
-        PenSurface(context, 200, 100, key, initialAspect = aspect, requestCalibration = calibrate) { batch ->
+        DigitizerSurface(context, 200, 100, key, initialAspect = aspect, requestCalibration = calibrate) { batch ->
         for (i in 0 until batch.length()) samples.add(batch.getJSONObject(i))
     }
     var view = surface()

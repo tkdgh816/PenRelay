@@ -8,8 +8,8 @@ android {
         if (providers.gradleProperty("p2Lab").isPresent) applicationIdSuffix = ".p2lab"
         minSdk = 33
         targetSdk = 37
-        versionCode = 42
-        versionName = "0.11.12"
+        versionCode = 54
+        versionName = "0.11.24"
         testInstrumentationRunner = "dev.penrelay.app.WifiCheck"
     }
 }

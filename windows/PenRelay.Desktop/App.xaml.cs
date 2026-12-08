@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 using Microsoft.Windows.AppLifecycle;
 
-using PenRelay.SessionFixture;
+using PenRelay.Host;
 
 using Microsoft.UI.Xaml;
 

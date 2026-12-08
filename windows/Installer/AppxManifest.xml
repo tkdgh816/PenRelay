@@ -3,7 +3,7 @@
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
          IgnorableNamespaces="uap rescap">
-  <Identity Name="PenRelay.Desktop" Publisher="CN=Pen Relay" Version="0.11.12.0" ProcessorArchitecture="x64"/>
+  <Identity Name="PenRelay.Desktop" Publisher="CN=Pen Relay" Version="0.11.24.0" ProcessorArchitecture="x64"/>
   <Properties>
     <DisplayName>ms-resource:AppName</DisplayName>
     <PublisherDisplayName>Pen Relay</PublisherDisplayName>

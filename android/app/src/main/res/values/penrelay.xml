@@ -1,13 +1,90 @@
 <resources>
+    <dimen name="action_min_width">80dp</dimen>
+    <dimen name="shadow_right">5dp</dimen>
+    <dimen name="shadow_bottom">6dp</dimen>
+    <dimen name="choice_radius">12dp</dimen>
+    <dimen name="action_gap">8dp</dimen>
+    <dimen name="command_gap">2dp</dimen>
+    <dimen name="description_action_gap">12dp</dimen>
+    <dimen name="popup_content_inset">8dp</dimen>
     <string name="app_name">Pen Relay</string>
     <color name="penrelay_icon_background">#4B429F</color>
-    <style name="PenRelayTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#5043BB</item>
-        <item name="android:windowBackground">#F8F7FB</item>
+    <style name="PenRelayTheme" parent="@style/PenRelayBase">
+        <item name="android:fontFamily">@font/pretendard</item>
+        <item name="android:alertDialogTheme">@style/PenRelayDialog</item>
+        <item name="android:colorAccent">@color/satin_accent</item>
+        <item name="android:colorControlNormal">@color/satin_secondary</item>
+        <item name="android:colorControlActivated">@color/satin_accent</item>
+        <item name="android:listChoiceBackgroundIndicator">@drawable/choice_row</item>
+        <item name="android:colorControlHighlight">@color/satin_interaction</item>
+        <item name="android:popupMenuStyle">@style/PenRelayPopup</item>
+        <item name="android:dropDownListViewStyle">@style/PenRelayDropDownList</item>
+        <item name="android:contextPopupMenuStyle">@style/PenRelayPopup</item>
+        <item name="android:listPopupWindowStyle">@style/PenRelayPopup</item>
+        <item name="android:textAppearanceLargePopupMenu">@style/PenRelayMenuText</item>
+        <item name="android:textAppearanceSmallPopupMenu">@style/PenRelayMenuText</item>
+        <item name="android:windowBackground">@color/satin_canvas</item>
         <item name="android:navigationBarColor">#00000000</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
         <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:statusBarColor">#00000000</item>
+    </style>
+    <style name="PenRelayDialog" parent="@style/PenRelayDialogBase">
+        <item name="android:colorAccent">@color/satin_accent</item>
+        <item name="android:colorControlNormal">@color/satin_secondary</item>
+        <item name="android:colorControlActivated">@color/satin_accent</item>
+        <item name="android:listChoiceBackgroundIndicator">@drawable/choice_row</item>
+        <item name="android:colorControlHighlight">@color/satin_interaction</item>
+        <item name="android:fontFamily">@font/pretendard</item>
+        <item name="android:textColorPrimary">@color/menu_ink</item>
+        <item name="android:textColorSecondary">@color/satin_secondary</item>
+        <item name="android:windowBackground">@drawable/popup_surface</item>
+        <item name="android:windowElevation">0dp</item>
+        <item name="android:windowClipToOutline">false</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/PenRelayDialogButton</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/PenRelayDialogButton</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/PenRelayDialogButton</item>
+    </style>
+    <style name="PenRelayDropDownList" parent="@android:style/Widget.Material.ListView.DropDown">
+        <item name="android:paddingTop">@dimen/popup_content_inset</item>
+        <item name="android:paddingBottom">@dimen/popup_content_inset</item>
+        <item name="android:requiresFadingEdge">none</item>
+    </style>
+    <style name="PenRelayDialogButton" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:textColor">@color/satin_accent</item>
+        <item name="android:background">@drawable/dialog_action</item>
+        <item name="android:backgroundTint">@null</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:elevation">0dp</item>
+        <item name="android:minWidth">@dimen/action_min_width</item>
+        <item name="android:layout_marginHorizontal">4dp</item>
+        <item name="android:layout_marginVertical">4dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:includeFontPadding">true</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:paddingHorizontal">12dp</item>
+    </style>
+    <style name="PenRelayPopup" parent="@android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/popup_surface</item>
+        <item name="android:popupElevation">0dp</item>
+    </style>
+    <style name="PenRelayMenuText" parent="@android:style/TextAppearance.Material.Widget.PopupMenu.Large">
+        <item name="android:fontFamily">@font/pretendard</item>
+        <item name="android:textColor">@color/menu_ink</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+    <style name="PenRelayRadio" parent="@android:style/Widget.Material.CompoundButton.RadioButton">
+        <item name="android:fontFamily">@font/pretendard</item>
+        <item name="android:textColor">@color/menu_ink</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:buttonTint">@color/choice_indicator</item>
+        <item name="android:background">@drawable/choice_button_face</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:includeFontPadding">true</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingHorizontal">8dp</item>
     </style>
 </resources>

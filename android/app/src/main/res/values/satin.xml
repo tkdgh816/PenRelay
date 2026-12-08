@@ -1,0 +1,20 @@
+<resources>
+    <!-- fluent-2 + satin. 필기 원본의 종이색과 펜 색은 문서가 관리한다. -->
+    <color name="satin_canvas">#EBEBED</color>
+    <color name="satin_card">#E1E7EF</color>
+    <color name="satin_mode_card">#DCD9F0</color>
+    <color name="satin_raised">#ECEEF2</color>
+    <color name="satin_ink">#191C21</color>
+    <color name="satin_secondary">#505965</color>
+    <color name="satin_accent">@color/penrelay_icon_background</color>
+    <color name="satin_on_accent">#FFFFFF</color>
+    <color name="satin_interaction">#244B429F</color>
+    <color name="satin_focus">#40378C</color>
+    <color name="surface_shadow_tint">#301C2235</color>
+    <color name="surface_highlight">#52FFFFFF</color>
+    <color name="dialog_action_fill">#DDD9EF</color>
+    <color name="satin_rim">#8CFFFFFF</color>
+    <style name="PenRelayDialogBase" parent="@android:style/Theme.Material.Light.Dialog.Alert"/>
+    <style name="PenRelayBase" parent="@android:style/Theme.Material.Light.NoActionBar"/>
+    <bool name="light_system_bars">true</bool>
+</resources>

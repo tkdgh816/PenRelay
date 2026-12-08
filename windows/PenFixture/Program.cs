@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
-using PenRelay.Desktop;
+using PenRelay.Native;
 
 internal static partial class Program
 {

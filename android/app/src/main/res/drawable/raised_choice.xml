@@ -1,0 +1,10 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android" android:paddingMode="stack">
+    <item android:drawable="@drawable/surface_shadow"/>
+    <item android:right="@dimen/shadow_right" android:bottom="@dimen/shadow_bottom">
+        <shape>
+            <corners android:radius="@dimen/choice_radius"/>
+            <solid android:color="@color/satin_card"/>
+        </shape>
+    </item>
+    <item android:right="@dimen/shadow_right" android:bottom="@dimen/shadow_bottom" android:drawable="@drawable/choice_button_face"/>
+</layer-list>

@@ -1,5 +1,9 @@
 package dev.penrelay.app
 
+import dev.penrelay.app.canvas.editor.CanvasDocument
+import dev.penrelay.app.canvas.editor.CanvasSurface
+import dev.penrelay.app.canvas.editor.PenKind
+
 import android.content.Context
 import android.graphics.Color
 import android.os.SystemClock

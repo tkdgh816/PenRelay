@@ -4,7 +4,7 @@ using System.Threading.Channels;
 using System.Threading.Tasks;
 
 using PenRelay.Core;
-using PenRelay.SessionFixture;
+using PenRelay.Host;
 
 using Microsoft.UI.Xaml;
 
@@ -19,8 +19,8 @@ public sealed class CanvasViewModel
   private async Task<string?> Read() =>
       await commands.Reader.WaitToReadAsync() ? await commands.Reader.ReadAsync() : null;
 
-  public Task Run(IPAddress ip, int port, int pairPort, PenMonitor? monitor, bool fixture, Action<string> status, bool benchmark) =>
-      LanHost.Run(ip, port, pairPort, fixture, monitor, Replica, fixture ? Console.In.ReadLineAsync : Read, status, slowCanvas: !benchmark);
+  public Task Run(IPAddress ip, int port, int pairPort, PenMonitor? monitor, bool fixture, Action<HostEvent> status, bool benchmark) =>
+      PenRelay.Diagnostics.DiagnosticHost.Run(ip, port, pairPort, fixture, monitor, Replica, fixture ? Console.In.ReadLineAsync : Read, status, slowCanvas: !benchmark);
 }
 
 public sealed partial class CanvasWindow : Window
@@ -51,7 +51,7 @@ public sealed partial class CanvasWindow : Window
       }
       catch (Exception ex)
       {
-        Report("호스트 시작 또는 연결 실패 · " + ex.Message);
+        Report(new(HostEventKind.ConnectionError, "호스트 시작 또는 연결 실패 · " + ex.Message));
       }
       finally
       {
@@ -62,8 +62,9 @@ public sealed partial class CanvasWindow : Window
       }
     });
   }
-  private void Report(string message)
+  private void Report(HostEvent hostEvent)
   {
+    var message = hostEvent.Message;
     if (fixture)
     {
       Console.WriteLine(message);
@@ -71,22 +72,22 @@ public sealed partial class CanvasWindow : Window
 
     DispatcherQueue.TryEnqueue(() =>
     {
-      if (message.StartsWith("명령:"))
+      if (hostEvent.Kind == HostEventKind.CommandHelp)
       {
         return;
       }
 
-      if (message.StartsWith("준비 "))
+      if (hostEvent.Kind == HostEventKind.Ready)
       {
         host = message;
       }
 
-      if (message.StartsWith("승인대기 "))
+      if (hostEvent.Kind == HostEventKind.ApprovalRequested)
       {
-        candidate = message.Substring(5);
+        candidate = hostEvent.Fingerprint;
       }
 
-      if (message.StartsWith("등록 ") || message.StartsWith("초대 "))
+      if (hostEvent.Kind is HostEventKind.Registered or HostEventKind.RegistrationDeclined or HostEventKind.Invitation)
       {
         candidate = null;
       }

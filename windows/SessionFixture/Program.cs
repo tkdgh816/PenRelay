@@ -1,4 +1,6 @@
 using PenRelay.SessionFixture;
+using PenRelay.Host;
+using PenRelay.Diagnostics;
 using System.Net;
 
 if (args is ["canvas-checks"])
@@ -30,7 +32,7 @@ if (OperatingSystem.IsWindows() && args.FirstOrDefault() is "monitors" or "digit
     if (monitor == null || (args.Length >= 6 && args[5] != "--temporary" && monitor.Identity != args[5]))
       throw new ArgumentException("선택한 모니터가 변경되었습니다.");
     Console.WriteLine("대상 " + monitor);
-    await LanHost.Run(ip, sessionPort, pairingPort, args[^1] == "--temporary", monitor);
+    await DiagnosticHost.Run(ip, sessionPort, pairingPort, args[^1] == "--temporary", monitor);
     return 0;
   }
   Console.Error.WriteLine("digitizer <PC LAN 주소> <세션 포트> <등록 포트> <모니터 이름>");
@@ -41,7 +43,7 @@ if (OperatingSystem.IsWindows() && args.Length is 4 or 5 && args[0] == "serve"
   && IPAddress.TryParse(args[1], out var address) && int.TryParse(args[2], out var port)
   && int.TryParse(args[3], out var pairPort) && (args.Length == 4 || args[4] == "--temporary"))
 {
-  await LanHost.Run(address, port, pairPort, args.Length == 5);
+  await DiagnosticHost.Run(address, port, pairPort, args.Length == 5);
   return 0;
 }
 

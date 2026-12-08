@@ -115,10 +115,11 @@ public sealed partial class CanvasWorkspace : UserControl
       Mirror(Live);
       navigator.Show(liveOnly ? null : library, page?.Id);
     }
-    if (CurrentPageTitle.Text != navigator.PageTitle)
+    string title = syncedLibrary && navigator.PageTitle.Length == 0 ? "캔버스" : navigator.PageTitle;
+    if (CurrentPageTitle.Text != title)
     {
-      CurrentPageTitle.Text = navigator.PageTitle;
-      ToolTipService.SetToolTip(CurrentPageTitle, navigator.PageTitle);
+      CurrentPageTitle.Text = title;
+      ToolTipService.SetToolTip(CurrentPageTitle, title);
     }
     ViewChanged?.Invoke();
   }
@@ -131,6 +132,13 @@ public sealed partial class CanvasWorkspace : UserControl
   }
   private void FitCommands(double width)
   {
+    bool compact = width < 680;
+    Grid.SetRow(NavigationCommands, compact ? 1 : 0);
+    Grid.SetRow(Commands, compact ? 1 : 0);
+    Grid.SetColumn(Commands, compact ? 1 : 2);
+    Grid.SetColumnSpan(Commands, compact ? 2 : 1);
+    Grid.SetColumn(CurrentPageTitle, compact ? 0 : 1);
+    Grid.SetColumnSpan(CurrentPageTitle, compact ? 3 : 1);
     navigator.Commands.DefaultLabelPosition = width < 550 ? CommandBarDefaultLabelPosition.Collapsed : CommandBarDefaultLabelPosition.Right;
     Commands.DefaultLabelPosition = width < 780 ? CommandBarDefaultLabelPosition.Collapsed : CommandBarDefaultLabelPosition.Right;
   }
@@ -233,7 +241,6 @@ public sealed partial class CanvasWorkspace : UserControl
   private InkPage? archiveInk;
   private string? archivePath;
   private string? failedPagePath;
-  private sealed record LoadedPage(string Path, byte[]? Png, CanvasImage Image, InkPage? Ink);
   private LoadedPage? previousPage;
   private CancellationTokenSource? loading;
   private void ClearArchive()
@@ -369,34 +376,8 @@ public sealed partial class CanvasWorkspace : UserControl
     try
     {
       var current = Live.CommittedImage;
-      var page = cached?.Path == path ? cached : await Task.Run(async () =>
-      {
-        var token = request.Token;
-        if (version?.ArchiveKey != null)
-        {
-          var ink = PageLibrary.ReadStoredInk(Path.GetDirectoryName(path)!,version,token);
-          var raster = InkDrawing.Rasterize(version,ink,token);
-          return new LoadedPage(path,null,raster,ink);
-        }
-        var bytes = await File.ReadAllBytesAsync(path, token);
-        CanvasImage image;
-        if (version != null && current?.Document == version.Id && current.Revision == version.Revision &&
-            current.Width == version.Width && current.Height == version.Height)
-        {
-          image = current;
-        }
-        else
-        {
-          using var stream = bytes.AsBufferStream();
-          var decoder = await BitmapDecoder.CreateAsync(BitmapDecoder.PngDecoderId, stream);
-          token.ThrowIfCancellationRequested();
-          var pixels = await decoder.GetPixelDataAsync(BitmapPixelFormat.Rgba8, BitmapAlphaMode.Straight,
-              new BitmapTransform(), ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.ColorManageToSRgb);
-          image = new CanvasImage(entry.Id ?? Guid.Empty, entry.Revision, (int)decoder.PixelWidth,
-              (int)decoder.PixelHeight, pixels.DetachPixelData(), "");
-        }
-        return new LoadedPage(path, bytes, image, null);
-      }, request.Token);
+      var page = cached?.Path == path ? cached : await ArchivedPageLoader.LoadAsync(
+          path, entry.Id, entry.Revision, version, current, request.Token);
       request.Token.ThrowIfCancellationRequested();
       archiveImage = page.Image;
       archivePng = page.Png;
@@ -433,31 +414,6 @@ public sealed partial class CanvasWorkspace : UserControl
     }
   }
 
-  // 종이의 흰 배경까지 합성해서 앱에 표시된 색으로 보관한다.
-  private static async Task<byte[]> Encode(CanvasImage image)
-  {
-    var rgba = (byte[])image.Rgba.Clone();
-    for (int p = 0; p < rgba.Length; p += 4)
-    {
-      int alpha = rgba[p + 3];
-      for (int c = 0; c < 3; c++)
-      {
-        rgba[p + c] = (byte)((rgba[p + c] * alpha + 255 * (255 - alpha) + 127) / 255);
-      }
-
-      rgba[p + 3] = 255;
-    }
-    using var stream = new InMemoryRandomAccessStream();
-    var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
-    encoder.SetPixelData(BitmapPixelFormat.Rgba8, BitmapAlphaMode.Ignore, (uint)image.Width,
-        (uint)image.Height, 96, 96, rgba);
-    await encoder.FlushAsync();
-    stream.Seek(0);
-    using var read = stream.AsStreamForRead();
-    using var bytes = new MemoryStream();
-    await read.CopyToAsync(bytes);
-    return bytes.ToArray();
-  }
   private Task Act(Func<byte[], Task> action)
   {
     var entry = Library.SelectedItem as PageEntry;
@@ -465,7 +421,7 @@ public sealed partial class CanvasWorkspace : UserControl
     var live = entry == Tablet ? liveImage : archiveImage;
     var bytes = entry == Tablet ? null : archivePng;
     if (live == null && bytes == null) return Task.CompletedTask;
-    return Act(async () => await action(bytes ?? await Encode(live!)));
+    return Act(async () => await action(bytes ?? await CanvasExport.EncodePngAsync(live!)));
   }
   private async Task Act(Func<Task> action)
   {
@@ -568,24 +524,8 @@ public sealed partial class CanvasWorkspace : UserControl
   }
   private async Task Export(Window owner, string format, Func<Stream, Task> write)
   {
-    var picker = new FileSavePicker { SuggestedFileName = $"펜 릴레이 {DateTime.Now:yyyyMMdd-HHmmss}" };
-    picker.FileTypeChoices.Add(format + " 이미지", new List<string> { "." + format.ToLowerInvariant() });
-    WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(owner));
-    var file = await picker.PickSaveFileAsync();
-    if (file == null)
-    {
-      return;
-    }
-
-    using var tx = await file.OpenTransactedWriteAsync();
-    tx.Stream.Size = 0;
-    using (var output = tx.Stream.AsStreamForWrite())
-    {
-      await write(output);
-      await output.FlushAsync();
-      await tx.CommitAsync();
-    }
-    Feedback.Text = format + "로 내보냈습니다 · " + file.Name;
+    var fileName = await CanvasExport.SaveAsync(owner, format, write);
+    if (fileName != null) Feedback.Text = format + "로 내보냈습니다 · " + fileName;
   }
 
   private async void ShareClick(object sender, RoutedEventArgs e) => await Share(mainShare);
@@ -594,78 +534,4 @@ public sealed partial class CanvasWorkspace : UserControl
     await target.Show(bytes);
     Feedback.Text = "공유 창에서 받을 앱을 선택하세요.";
   });
-}
-
-internal sealed class CanvasShare
-{
-  private readonly Window owner;
-  private DataTransferManager? manager;
-  private RandomAccessStreamReference? bitmap;
-  private StorageFile? file;
-  private bool closed;
-
-  internal CanvasShare(Window owner)
-  {
-    this.owner = owner;
-    owner.Closed += (_, _) =>
-    {
-      closed = true;
-      if (manager != null) manager.DataRequested -= ShareRequested;
-    };
-  }
-  [ComImport, Guid("3A3DCD6C-3EAB-43DC-BCDE-45671CE800C8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  private interface IDataTransferManagerInterop
-  {
-    IntPtr GetForWindow(IntPtr hwnd, in Guid iid);
-    void ShowShareUIForWindow(IntPtr hwnd);
-  }
-  internal async Task Show(byte[] bytes)
-  {
-    if (closed) return;
-    var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(owner);
-    var interop = DataTransferManager.As<IDataTransferManagerInterop>();
-    if (manager == null)
-    {
-      var iid = new Guid("A5CAEE9B-8708-49D1-8D36-67D25A8DA00C");
-      var abi = interop.GetForWindow(hwnd, iid);
-      try
-      {
-        manager = WinRT.MarshalInterface<DataTransferManager>.FromAbi(abi);
-      }
-      finally
-      {
-        Marshal.Release(abi);
-      }
-      manager.DataRequested += ShareRequested;
-    }
-    var nextBitmap = RandomAccessStreamReference.CreateFromStream(bytes.AsBufferStream());
-    var nextFile = await StorageFile.CreateStreamedFileAsync("펜 릴레이.png", async request =>
-      {
-        try
-        {
-          using var output = request.AsStreamForWrite();
-          await output.WriteAsync(bytes);
-          await output.FlushAsync();
-        }
-        catch
-        {
-          request.FailAndClose(StreamedFileFailureMode.Failed);
-        }
-      }, nextBitmap);
-    if (closed) return;
-    bitmap = nextBitmap;
-    file = nextFile;
-    interop.ShowShareUIForWindow(hwnd);
-  }
-  private void ShareRequested(DataTransferManager sender, DataRequestedEventArgs args)
-  {
-    args.Request.Data.Properties.Title = "펜 릴레이 페이지";
-    args.Request.Data.SetBitmap(bitmap!);
-    args.Request.Data.SetStorageItems(new[] { file! });
-  }
-}
-
-internal static class PageStream
-{
-  public static IRandomAccessStream AsBufferStream(this byte[] bytes) => new MemoryStream(bytes, false).AsRandomAccessStream();
 }

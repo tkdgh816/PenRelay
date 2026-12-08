@@ -1,5 +1,7 @@
 package dev.penrelay.app
 
+import dev.penrelay.app.canvas.library.PageBook
+
 import android.app.Activity
 import android.app.Instrumentation
 import android.accessibilityservice.AccessibilityServiceInfo
@@ -37,7 +39,7 @@ class WifiCheck : Instrumentation() {
                 status("CANVAS-OFFLINE")
             } else if (options.getString("check") == "pen-geometry") {
                 var failure: Throwable? = null
-                runOnMainSync { failure = runCatching { checkPenSurface(targetContext) }.exceptionOrNull() }
+                runOnMainSync { failure = runCatching { checkDigitizerSurface(targetContext) }.exceptionOrNull() }
                 failure?.let { throw it }
                 status("P2-GEOMETRY")
             } else if (options.getString("check") == "permission") {
@@ -80,7 +82,7 @@ class WifiCheck : Instrumentation() {
             } else if (options.getString("check") in listOf("ui", "p2", "p3", "p4", "p5")) {
                 if (options.getString("check") == "p3") {
                     check(targetContext.packageName.endsWith(".p2lab"))
-                    PageBook(targetContext).add()
+                    PageBook(targetContext).addNote()
                 }
                 val activity = startActivitySync(Intent(targetContext, ConnectionActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

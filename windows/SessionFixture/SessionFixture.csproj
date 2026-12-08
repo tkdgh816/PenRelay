@@ -6,7 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../PenFixture/PenData.cs" Link="PenData.cs" />
+    <ProjectReference Include="../PenRelay.Host/PenRelay.Host.csproj" />
+    <Compile Include="../PenRelay.Desktop/Diagnostics/DiagnosticHost.cs" Link="DiagnosticHost.cs" />
     <ProjectReference Include="../Core/Core.csproj" />
   </ItemGroup>
 </Project>
