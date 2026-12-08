@@ -206,11 +206,6 @@ internal sealed class CanvasNavigator
   }
   private static async Task<IRandomAccessStream> ThumbnailStream(Thumbnail item, CancellationToken token)
   {
-    if (item.Version.ArchiveKey == null)
-    {
-      var file = await StorageFile.GetFileFromPathAsync(item.Path);
-      return await file.OpenReadAsync();
-    }
     return await Task.Run(async () =>
     {
       var ink = PageLibrary.ReadStoredInk(Path.GetDirectoryName(item.Path)!,item.Version, token, forThumbnail: true);

@@ -41,12 +41,9 @@ public sealed record InkStroke(byte Brush, uint Color, float Width, bool Pressur
 public sealed record InkPage(int Width, int Height, InkStroke[] Strokes)
 {
   private static InvalidDataException Invalid() => new("벡터 페이지 형식 또는 좌표 오류");
-  public static InkPage Read(string file, PageVersion page) => Parse(File.ReadAllBytes(file),page,true)!;
-  public static void Validate(string file, PageVersion page) => Parse(File.ReadAllBytes(file),page,false);
-  internal static InkStroke? DecodeStroke(byte[] bytes, PageVersion page, bool retain) =>
-    Parse(bytes, page, retain, single: true)?.Strokes[0];
 
-  private static InkPage? Parse(byte[] bytes, PageVersion page, bool retain, bool single = false)
+  // 보관함의 획 레코드 하나를 해석한다. retain이 false이면 형식만 검사한다.
+  internal static InkStroke? DecodeStroke(byte[] bytes, PageVersion page, bool retain)
   {
     int offset = 0;
     int Number() {
@@ -58,32 +55,24 @@ public sealed record InkPage(int Width, int Height, InkStroke[] Strokes)
       float v = BitConverter.Int32BitsToSingle(Number());
       return float.IsFinite(v) ? v : throw Invalid();
     }
-    if (!single && (Number() != (page.Textured ? 0x494e4b32 : 0x494e4b31) || Number() != page.Width || Number() != page.Height)) throw Invalid();
-    int strength = single ? Byte() : 100;
-    if (strength > 100) throw Invalid();
-    int count = single ? 1 : Number();
-    if (count < 0 || count > (bytes.Length-offset)/26) throw Invalid();
-    var strokes = retain ? new InkStroke[count] : null;
-    for (int i=0;i<count;i++)
+    int strength = Byte();
+    if (strength > 100 || bytes.Length-offset < 26) throw Invalid();
+    byte brush = Byte(); uint color = unchecked((uint)Number()); float width = Scalar();
+    byte pressure = Byte();
+    var texture = (InkTexture)Byte();
+    if (texture != InkTexture.Smooth && !(brush == 0 && texture is InkTexture.Ballpoint or InkTexture.Felt)
+      && !(brush == 1 && texture == InkTexture.Graphite)) throw Invalid();
+    int n = Number();
+    if (brush > 3 || pressure > 1 || width <= 0 || width > 32768 || n < 1 || n > (bytes.Length-offset)/12) throw Invalid();
+    var points = retain ? new InkSample[n] : null;
+    for (int j=0;j<n;j++)
     {
-      byte brush = Byte(); uint color = unchecked((uint)Number()); float width = Scalar();
-      byte pressure = Byte();
-      var texture = single || page.Textured ? (InkTexture)Byte() : InkTexture.Smooth;
-      if (texture != InkTexture.Smooth && !(brush == 0 && texture is InkTexture.Ballpoint or InkTexture.Felt)
-        && !(brush == 1 && texture == InkTexture.Graphite)) throw Invalid();
-      int n = Number();
-      if (brush > 3 || pressure > 1 || width <= 0 || width > 32768 || n < 1 || n > (bytes.Length-offset)/12) throw Invalid();
-      var points = retain ? new InkSample[n] : null;
-      for (int j=0;j<n;j++)
-      {
-        float x = Scalar(), y = Scalar(), p = Scalar();
-        if (x < -.01f || x > page.Width+.01f || y < -.01f || y > page.Height+.01f || p is < 0 or > 1) throw Invalid();
-        if (points != null) points[j] = new(new(x,y),InkStroke.EffectivePressure(p, strength));
-      }
-      if (strokes != null) strokes[i] = new(brush,color,width,pressure == 1,points!,texture);
+      float x = Scalar(), y = Scalar(), p = Scalar();
+      if (x < -.01f || x > page.Width+.01f || y < -.01f || y > page.Height+.01f || p is < 0 or > 1) throw Invalid();
+      if (points != null) points[j] = new(new(x,y),InkStroke.EffectivePressure(p, strength));
     }
     if (offset != bytes.Length) throw Invalid();
-    return retain ? new(page.Width,page.Height,strokes!) : null;
+    return retain ? new(brush,color,width,pressure == 1,points!,texture) : null;
   }
 
   public void WriteSvg(Stream target)

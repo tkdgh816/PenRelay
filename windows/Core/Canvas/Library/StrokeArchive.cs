@@ -180,9 +180,7 @@ internal sealed class StrokeArchive : IDisposable
 
   internal PageCatalog Commit(PageCatalog catalog, PageCatalog? prior)
   {
-    // 구형 파일 목록만 남았으면 SQLite에 남은 이전 행도 정리해야 한다.
-    var previous = prior != null && prior.Pages.Length > 0 && prior.Pages.All(p => p.ArchiveKey != null)
-      ? prior.Pages.ToDictionary(p => p.Id) : Versions(db,write).ToDictionary(p => p.Id);
+    var previous = Versions(db,write).ToDictionary(p => p.Id);
     foreach (var old in previous.Keys.Except(pages.Keys))
     {
       Execute("DELETE FROM stroke WHERE canvas=$p0",old.ToString());
@@ -202,7 +200,7 @@ internal sealed class StrokeArchive : IDisposable
     }
     string groups = JsonSerializer.Serialize(catalog.Groups);
     string titles = JsonSerializer.Serialize(catalog.Titles);
-    bool sameArchive = prior != null && prior.Pages.All(page => page.ArchiveKey != null) && basis.Book == target.Book;
+    bool sameArchive = prior != null && basis.Book == target.Book;
     if (!sameArchive || groups != JsonSerializer.Serialize(prior!.Groups) || titles != JsonSerializer.Serialize(prior.Titles))
     {
       Execute("""
@@ -278,15 +276,6 @@ internal sealed class StrokeArchive : IDisposable
       strokes.Add(Guid.Parse(rows.GetString(0)),new(rows.GetInt64(1),InkPage.DecodeStroke((byte[])rows[2],version,true)!));
     }
     return new(folder,version,strokes);
-  }
-
-  internal static void Retire(string folder)
-  {
-    if (!File.Exists(PathIn(folder))) return;
-    using var db = Open(folder,false);
-    using var command = db.CreateCommand();
-    command.CommandText = "DELETE FROM state WHERE id=1";
-    command.ExecuteNonQuery();
   }
 
   public void Dispose()

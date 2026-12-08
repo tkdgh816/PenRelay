@@ -695,7 +695,7 @@ class ConnectionActivity : ComponentActivity() {
                         ?.setVisible(reply.getBoolean("liveCanvas"))
                 } else if (reply.optBoolean("ready")) {
                     librarySync?.close()
-                    librarySync = LibrarySyncPublisher(book,outbox!!,reply.optBoolean("ink1"),reply.optBoolean("navigation"),reply.optBoolean("ink2"),reply.optJSONObject("strokeSync"),
+                    librarySync = LibrarySyncPublisher(book,outbox!!,reply.getJSONObject("strokeSync"),
                         reconnect = { tabletConnection.retrySession(frame.sessionId) }) { syncStatus = it; refreshStatus() }
                     librarySync?.scheduleLibrarySync()
                 } else if (reply.has("select")) {

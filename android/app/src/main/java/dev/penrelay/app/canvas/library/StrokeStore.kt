@@ -86,7 +86,6 @@ internal class StrokeStore(context: Context) : SQLiteOpenHelper(context, "penrel
 
     fun create(db: SQLiteDatabase, page: PageEntry) {
         db.execSQL("INSERT INTO canvas VALUES(?,?,?,?)", arrayOf<Any>(page.id, page.revision, page.width, page.height))
-        put("texture-${page.id}", "0")
     }
 
     // 전송을 제안한 시점의 원본은 그 뒤에 바뀌는 획에 한해서만 보관한다.
@@ -109,7 +108,7 @@ internal class StrokeStore(context: Context) : SQLiteOpenHelper(context, "penrel
         syncSchemaReady = true
     }
 
-    fun beginBatch(token: String, strokes: Map<String,String>?) {
+    fun beginBatch(token: String, strokes: Map<String,String>) {
         check(syncBatch == null)
         prepareSyncTables(writableDatabase)
         offered = strokes
@@ -135,37 +134,25 @@ internal class StrokeStore(context: Context) : SQLiteOpenHelper(context, "penrel
     }
 
     private fun preserveStroke(db: SQLiteDatabase, id: String) {
-        if (syncBatch == null || offered?.containsKey(id) == false) return
+        if (offered?.containsKey(id) != true) return
         originalsTouched = true
         db.execSQL("INSERT OR IGNORE INTO sync_original SELECT id,canvas,layer,body FROM stroke WHERE id=?", arrayOf(id))
-        // 새 획은 묶음 기준 시점에는 없었다.
-        if (offered == null) db.execSQL("INSERT OR IGNORE INTO sync_original(id) VALUES(?)", arrayOf(id))
     }
 
     fun remove(db: SQLiteDatabase, id: String) {
-        if (syncBatch != null) {
-            val requested = offered
-            if (requested == null) {
-                originalsTouched = true
-                db.execSQL("INSERT OR IGNORE INTO sync_original SELECT id,canvas,layer,body FROM stroke WHERE canvas=?", arrayOf(id))
-            } else {
-                requested.filterValues { it == id }.keys.chunked(256).forEach { ids ->
-                    originalsTouched = true
-                    val args = ids.joinToString(",") { "?" }
-                    db.execSQL("INSERT OR IGNORE INTO sync_original SELECT id,canvas,layer,body FROM stroke WHERE id IN ($args)", ids.toTypedArray())
-                }
-            }
+        offered?.filterValues { it == id }?.keys?.chunked(256)?.forEach { ids ->
+            originalsTouched = true
+            val args = ids.joinToString(",") { "?" }
+            db.execSQL("INSERT OR IGNORE INTO sync_original SELECT id,canvas,layer,body FROM stroke WHERE id IN ($args)", ids.toTypedArray())
         }
         db.delete("stroke", "canvas=?", arrayOf(id))
         db.delete("canvas", "id=?", arrayOf(id))
         db.delete("meta", "k=?", arrayOf("texture-$id"))
     }
 
-    fun savePageRevision(page: PageEntry, before: PageImage, next: PageImage): Boolean {
+    fun savePageRevision(before: PageImage, next: PageImage) {
         val added = next.strokes.lastOrNull()
         val append = added != null && added.layer == next.revision && next.strokes.size == before.strokes.size + 1
-        val textured = if (append && page.textured != null) page.textured == true || added?.texture != InkTexture.Smooth
-            else next.strokes.any { it.texture != InkTexture.Smooth }
         edit { db, seq ->
             val updated = db.compileStatement("UPDATE canvas SET revision=?,width=?,height=? WHERE id=? AND revision=?").use {
                 it.bindLong(1,next.revision); it.bindLong(2,next.width.toLong()); it.bindLong(3,next.height.toLong())
@@ -179,7 +166,6 @@ internal class StrokeStore(context: Context) : SQLiteOpenHelper(context, "penrel
                 db.execSQL("INSERT OR REPLACE INTO stroke VALUES(?,?,?,?,?)", arrayOf(stroke.id,next.id,stroke.layer,hash,body))
                 db.execSQL("INSERT INTO changes VALUES(?,?)", arrayOf<Any>(seq,stroke.id))
             }
-            if (textured != page.textured) put("texture-${next.id}", if (textured) "1" else "0")
             if (append) {
                 writeStroke(checkNotNull(added))
                 return@edit
@@ -194,20 +180,17 @@ internal class StrokeStore(context: Context) : SQLiteOpenHelper(context, "penrel
                 db.execSQL("INSERT INTO changes VALUES(?,?)", arrayOf<Any>(seq,id))
             }
         }
-        return textured
     }
 
     fun documents(): List<PageEntry> =
-        readableDatabase.rawQuery("""SELECT c.id,c.revision,c.width,c.height,m.value FROM canvas c
-            LEFT JOIN meta m ON m.k='texture-' || c.id ORDER BY c.rowid""", null).use { rows ->
+        readableDatabase.rawQuery("SELECT id,revision,width,height FROM canvas ORDER BY rowid", null).use { rows ->
             buildList {
-                while (rows.moveToNext()) add(PageEntry(rows.getInt(2),rows.getInt(3),rows.getString(0),rows.getLong(1),
-                    rows.getString(4)?.let { it != "0" }))
+                while (rows.moveToNext()) add(PageEntry(rows.getInt(2),rows.getInt(3),rows.getString(0),rows.getLong(1)))
             }
         }
 
     fun loadPage(page: PageEntry): PageImage = try {
-        val result = readPage(page, "stroke")
+        val result = readPage(page)
         val current = readableDatabase.rawQuery("SELECT revision FROM canvas WHERE id=?",arrayOf(page.id)).use {
             it.moveToFirst() && it.getLong(0) == page.revision
         }
@@ -217,18 +200,16 @@ internal class StrokeStore(context: Context) : SQLiteOpenHelper(context, "penrel
         throw IOException("필기 보관함을 읽을 수 없습니다.", e)
     }
 
-    fun batchPage(page: PageEntry) = readPage(page, "sync_stroke")
-
-    private fun readPage(page: PageEntry, table: String): PageImage {
+    private fun readPage(page: PageEntry): PageImage {
         val strokes = mutableListOf<InkStroke>()
         // 보통 크기의 획은 한 커서에서 읽고, CursorWindow보다 커질 수 있는 획만 나눠 읽는다.
         readableDatabase.rawQuery("""SELECT id,layer,length(body),
-            CASE WHEN length(body)<=262144 THEN body END FROM $table WHERE canvas=? ORDER BY layer""",
+            CASE WHEN length(body)<=262144 THEN body END FROM stroke WHERE canvas=? ORDER BY layer""",
             arrayOf(page.id)).use { rows ->
             while (rows.moveToNext()) {
                 if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 val id = rows.getString(0)
-                val bytes = if (rows.isNull(3)) readBody(table,id,rows.getInt(2)) else rows.getBlob(3)
+                val bytes = if (rows.isNull(3)) readBody("stroke",id,rows.getInt(2)) else rows.getBlob(3)
                 strokes.add(decode(id,rows.getLong(1),bytes))
             }
         }

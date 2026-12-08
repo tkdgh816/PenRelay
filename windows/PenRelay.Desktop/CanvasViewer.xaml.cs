@@ -69,8 +69,7 @@ public sealed partial class CanvasViewer : Microsoft.UI.Xaml.Controls.UserContro
   {
     try
     {
-      var ink = await Task.Run(() => version.ArchiveKey == null ? InkPage.Read(file, version) :
-        PageLibrary.ReadStoredInk(Path.GetDirectoryName(file)!,version));
+      var ink = await Task.Run(() => PageLibrary.ReadStoredInk(Path.GetDirectoryName(file)!,version));
       if (detached || loadingInk != file)
       {
         return;
@@ -262,10 +261,10 @@ public sealed partial class CanvasViewer : Microsoft.UI.Xaml.Controls.UserContro
     var received = state?.Image;
     if (received != null && liveLibrary?.Catalog is { } catalog)
     {
-      var version = catalog.Pages.FirstOrDefault(p => p.HasVectors && p.Id == received.Document);
+      var version = catalog.Pages.FirstOrDefault(p => p.Id == received.Document);
       if (version != null)
       {
-        string file = PageLibrary.InkPath(liveLibrary.Folder, version);
+        string file = PageLibrary.ImagePath(liveLibrary.Folder, version);
         if (loadingInk != file)
         {
           loadingInk = file;

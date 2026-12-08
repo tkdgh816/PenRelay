@@ -194,20 +194,6 @@ internal data class PageImage(val id: String, val revision: Long, val width: Int
             })
         })
     }
-    fun writeVectors(output: OutputStream, textured: Boolean = false) {
-        val data = java.io.DataOutputStream(output)
-        data.writeInt(if (textured) 0x494E4B32 else 0x494E4B31); data.writeInt(width); data.writeInt(height); data.writeInt(strokes.size)
-        for (stroke in strokes) {
-            data.writeByte(when (stroke.brush) {
-                Brush.Pen -> 0; Brush.Pencil -> 1; Brush.Marker -> 2; Brush.Partial -> 3
-                Brush.Whole -> error("획 지우개 동작은 저장하지 않습니다.")
-            })
-            data.writeInt(stroke.color); data.writeFloat(stroke.width); data.writeBoolean(stroke.pressure)
-            if (textured) data.writeByte(stroke.texture.ordinal)
-            data.writeInt(stroke.points.size)
-            for (point in stroke.points) { data.writeFloat(point.x); data.writeFloat(point.y); data.writeFloat(stroke.effectivePressure(point)) }
-        }
-    }
     fun draw(canvas: Canvas, draft: InkStroke? = null) {
         val masked = draft?.brush == Brush.Partial || strokes.any { it.brush == Brush.Partial }
         val layer = if (masked) canvas.saveLayer(0f,0f,width.toFloat(),height.toFloat(),null) else -1

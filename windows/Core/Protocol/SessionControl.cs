@@ -57,7 +57,7 @@ public static class SessionControl
     using (session)
     {
       if (library != null)
-        session.Send(FrameKind.PageReply, JsonSerializer.SerializeToUtf8Bytes(new { ready = true, strokeSync = library.EnableStrokeSync(), ink1 = true, ink2 = true, navigation = true, pc = Environment.MachineName }));
+        session.Send(FrameKind.PageReply, JsonSerializer.SerializeToUtf8Bytes(new { ready = true, strokeSync = library.Position, pc = Environment.MachineName }));
       while (!cancellation.IsCancellationRequested)
       {
         Frame? frame = null;

@@ -59,7 +59,7 @@ public sealed partial class CanvasWorkspace : UserControl
   {
     var page = Library.SelectedItem as PageEntry;
     bool live = page == Tablet || (canvasActive && page?.Id != null);
-    bool expectsVectors = page?.Version?.HasVectors == true && page.Path != failedPagePath;
+    bool expectsVectors = page?.Version != null && page.Path != failedPagePath;
     target.ShowPage(page?.Id, live, archiveImage, archiveInk, expectsVectors);
   }
   private bool mainVisible = true, presentationVisible = true;
@@ -360,7 +360,7 @@ public sealed partial class CanvasWorkspace : UserControl
     UpdateActions();
     var path = entry.Path;
     var version = entry.Version;
-    if (path == null || path == archivePath && (version?.HasVectors != true || archiveInk != null))
+    if (path == null || path == archivePath && (version == null || archiveInk != null))
     {
       return;
     }
@@ -369,9 +369,8 @@ public sealed partial class CanvasWorkspace : UserControl
     loading = request;
     try
     {
-      var current = Live.CommittedImage;
       var page = cached?.Path == path ? cached : await ArchivedPageLoader.LoadAsync(
-          path, entry.Id, entry.Revision, version, current, request.Token);
+          path, entry.Id, entry.Revision, version, request.Token);
       request.Token.ThrowIfCancellationRequested();
       archiveImage = page.Image;
       archivePng = page.Png;
@@ -379,15 +378,6 @@ public sealed partial class CanvasWorkspace : UserControl
       archivePath = path;
       UpdateView();
       UpdateActions();
-      if (version?.HasVectors == true && archiveInk == null)
-      {
-        var ink = await Task.Run(() => InkPage.Read(Path.ChangeExtension(path, ".ink"), version), request.Token);
-        request.Token.ThrowIfCancellationRequested();
-        archiveInk = ink;
-        failedPagePath = null;
-        UpdateView();
-        UpdateActions();
-      }
     }
     catch (OperationCanceledException) when (request.IsCancellationRequested) { }
     catch (Exception ex)

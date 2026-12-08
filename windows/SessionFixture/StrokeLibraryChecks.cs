@@ -44,13 +44,14 @@ internal static class StrokeLibraryChecks
     public Session(string folder)
     {
       library = new(folder, _ => { });
-      Position = JsonSerializer.Serialize(library.EnableStrokeSync());
+      Position = JsonSerializer.Serialize(library.Position);
     }
 
     public CanvasReply? List(object body) =>
       library.Accept(new(FrameKind.PageList, Guid.Empty, 0, 0, JsonSerializer.SerializeToUtf8Bytes(body)));
 
-    public Guid Begin(Guid canvas, long revision, object cursor, bool reconcile, object? basis = null)
+    public Guid Begin(Guid canvas, long revision, object cursor, bool reconcile, object? basis = null,
+      Dictionary<Guid, string>? titles = null)
     {
       var batch = Guid.NewGuid();
       using var current = JsonDocument.Parse(Position);
@@ -61,7 +62,7 @@ internal static class StrokeLibraryChecks
         groups = new[] { new { id = canvas, canvases = new[] { canvas } } },
         selected = canvas,
         navSeq = ++navigation,
-        titles = new Dictionary<Guid, string>(),
+        titles = titles ?? new Dictionary<Guid, string>(),
         cursor,
         @base = basis ?? current.RootElement,
         reconcile
@@ -224,7 +225,18 @@ internal static class StrokeLibraryChecks
       Expect(Stored(dir.FullName, out version).SequenceEqual([c.Color, e.Color]) && version.Revision == 9,
         "전체 대조 저장 내용");
 
-      Console.WriteLine("획 보관함 첫 대조·변경분 이어받기·중단 롤백·기준 및 해시 거부·전체 대조 통과");
+      // 7. 제목만 바뀌면 획을 다시 받지 않는다. 페이지 버전은 그대로이고 다시 열어도 제목이 남는다.
+      using (var session = new Session(dir.FullName))
+      {
+        var batch = session.Begin(canvas, 9, other, reconcile: false, titles: new() { [canvas] = "수업 필기" });
+        Expect(Complete(session.End(batch)), "제목만 바뀐 묶음 완료");
+      }
+      using (var session = new Session(dir.FullName))
+        Expect(session.Position == Wire(other), "제목 변경 뒤 커서");
+      var renamed = PageLibrary.Read(dir.FullName)!;
+      Expect(renamed.Titles?[canvas] == "수업 필기" && renamed.Pages.Single() == version, "제목 저장과 페이지 버전 유지");
+
+      Console.WriteLine("획 보관함 첫 대조·변경분 이어받기·중단 롤백·기준 및 해시 거부·전체 대조·제목 변경 통과");
     }
     finally
     {

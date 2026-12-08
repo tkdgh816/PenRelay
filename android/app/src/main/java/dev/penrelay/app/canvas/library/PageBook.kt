@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 internal data class PageEntry(val width: Int, val height: Int, val id: String = UUID.randomUUID().toString(),
-    var revision: Long = 0, var textured: Boolean? = false)
+    var revision: Long = 0)
 
 internal enum class CanvasOrientation(val label: String, val preferenceKey: String) {
     Landscape("가로 모드", "canvas-landscape"),
@@ -53,7 +53,7 @@ internal class PageBook(private val context: Context) {
         return CanvasDocument(page.width,page.height,page.id,page.revision,image?.strokes.orEmpty(),
             load = if (image == null) ({ store.loadPage(version) }) else null,
             save = { before, next ->
-                page.textured = store.savePageRevision(page,before,next)
+                store.savePageRevision(before,next)
                 page.revision = next.revision
             })
     }
@@ -163,8 +163,8 @@ internal class PageBook(private val context: Context) {
     fun resize(width: Int,height: Int, old: PageEntry = selected): PageEntry {
         val before = if (old === selected) document.frozen() else store.loadPage(old)
         val next = before.resized(width,height)
-        val textured = store.savePageRevision(old,before,next)
-        val page = PageEntry(width,height,old.id,next.revision,textured)
+        store.savePageRevision(before,next)
+        val page = PageEntry(width,height,old.id,next.revision)
         pages[pages.indexOf(old)] = page
         if (selected === old) {
             activate(page)

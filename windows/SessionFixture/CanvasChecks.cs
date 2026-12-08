@@ -89,32 +89,7 @@ internal static class CanvasChecks
     Expect(replica.Read().Image == last && replica.Read().Preview.Length == 0, "중단 후 확정 화면");
     replica.Start(epoch); Full(3);
     Console.WriteLine("Canvas 16×16 full·델타 2회, 취소·중복·누락·해시·재접속 통과");
-    CheckTitleOnlySync();
     StrokeLibraryChecks.Run();
-  }
-
-  private static void CheckTitleOnlySync()
-  {
-    var dir = Directory.CreateTempSubdirectory("penrelay-title-");
-    try
-    {
-      var id = Guid.NewGuid();
-      var version = new PageVersion(id,3);
-      var old = new { SyncedAt = DateTimeOffset.UtcNow, Pages = new[] { version } };
-      File.WriteAllBytes(Path.Combine(dir.FullName,"pages.json"),JsonSerializer.SerializeToUtf8Bytes(old));
-      var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aTqsAAAAASUVORK5CYII=");
-      File.WriteAllBytes(PageLibrary.ImagePath(dir.FullName,version),png);
-      using var library = new PageLibrary(dir.FullName,_ => {});
-      var batch = Guid.NewGuid();
-      var list = new { batch, pages = new[] { new object[] { id,3 } }, titles = new Dictionary<Guid,string> { [id] = "수업 필기" } };
-      var reply = library.Accept(new(FrameKind.PageList,Guid.Empty,0,0,JsonSerializer.SerializeToUtf8Bytes(list)));
-      using var body = JsonDocument.Parse(reply!.Payload);
-      if (!body.RootElement.GetProperty("complete").GetBoolean() ||
-        PageLibrary.Read(dir.FullName)?.Titles?[id] != "수업 필기")
-        throw new InvalidDataException("제목 변경 시 기존 파일 재사용 또는 제목 복원 실패");
-      Console.WriteLine("구형 목록에서 페이지 재전송 없이 제목 동기화 및 재열기 통과");
-    }
-    finally { dir.Delete(true); }
   }
 }
 
