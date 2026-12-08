@@ -24,7 +24,8 @@ public static class SessionControl
     }, null, 100, 100);
     ulong epoch = 0;
     string? activeMode = null;
-    bool controlsVisibility = session.SupportsCanvasVisibility && library != null && replica != null;
+    // 보관함 없이 실시간 화면만 받는 시험용 호스트는 창 표시 여부로 송신을 멈추지 않는다.
+    bool controlsVisibility = library != null && replica != null;
     bool liveCanvas = true;
     void ActivateMode(JsonElement body)
     {
@@ -41,7 +42,7 @@ public static class SessionControl
       liveCanvas = !controlsVisibility || mode != "Canvas" || replica!.ViewVisible;
       var ack = mode == "Digitizer" && target is ScreenRect screen
         ? JsonSerializer.SerializeToUtf8Bytes(new { mode, modeEpoch = epochText, width = screen.Width, height = screen.Height, mapping = mapping?.Invoke() })
-        : controlsVisibility && mode == "Canvas"
+        : mode == "Canvas"
           ? JsonSerializer.SerializeToUtf8Bytes(new { mode, modeEpoch = epochText, liveCanvas })
           : JsonSerializer.SerializeToUtf8Bytes(new { mode, modeEpoch = epochText });
       session.Send(FrameKind.ModeAck, ack);
@@ -56,7 +57,7 @@ public static class SessionControl
     using (session)
     {
       if (library != null)
-        session.Send(FrameKind.PageReply, JsonSerializer.SerializeToUtf8Bytes(new { ready = true, strokeSync = session.SupportsStrokeSync ? library.EnableStrokeSync() : null, ink1 = true, ink2 = true, navigation = true, pc = Environment.MachineName }));
+        session.Send(FrameKind.PageReply, JsonSerializer.SerializeToUtf8Bytes(new { ready = true, strokeSync = library.EnableStrokeSync(), ink1 = true, ink2 = true, navigation = true, pc = Environment.MachineName }));
       while (!cancellation.IsCancellationRequested)
       {
         Frame? frame = null;

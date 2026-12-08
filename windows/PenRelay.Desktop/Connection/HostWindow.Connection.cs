@@ -57,7 +57,7 @@ public sealed partial class HostWindow
     var monitorKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(monitor.Identity)));
     var mapping = new PenMappingOptions(monitorKey, preferences.KeepAspect, preferences.QuarterTurns, Calibrate.IsChecked == true, monitor.Name);
     owner = new(mode => Post(() => ShowActiveMode(mode)),
-        (pin, name, supportsPages) => Post(() => ShowConnectedPeer(pin, name, supportsPages)), mapping, pin =>
+        (pin, name) => Post(() => ShowConnectedPeer(pin, name)), mapping, pin =>
     {
       var folder = LibraryFolder(pin);
       var library = new PageLibrary(folder, update => Post(() => ShowSyncedLibrary(update)));
@@ -295,13 +295,12 @@ public sealed partial class HostWindow
     }
   }
 
-  private void ShowConnectedPeer(string pin, string name, bool supportsPages)
+  private void ShowConnectedPeer(string pin, string name)
   {
     Model.PeerConnected(name, Route.SelectedItem?.ToString());
     Issue.IsOpen = false;
     preferences.LastTablet = pin;
     _ = ShowLibrary(pin);
-    Workspace.SetLiveOnly(!supportsPages);
     SaveSelection();
   }
 }

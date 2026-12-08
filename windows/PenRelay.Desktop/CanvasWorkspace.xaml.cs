@@ -94,12 +94,6 @@ public sealed partial class CanvasWorkspace : UserControl
   private LibraryUpdate? library;
   internal LibraryUpdate? LibrarySnapshot => library;
   private bool canvasActive;
-  private bool liveOnly;
-  public void SetLiveOnly(bool value)
-  {
-    liveOnly = value;
-    Populate();
-  }
   public void SetCanvasActive(bool active)
   {
     canvasActive = active;
@@ -113,7 +107,7 @@ public sealed partial class CanvasWorkspace : UserControl
     if (mainVisible)
     {
       Mirror(Live);
-      navigator.Show(liveOnly ? null : library, page?.Id);
+      navigator.Show(library, page?.Id);
     }
     string title = syncedLibrary && navigator.PageTitle.Length == 0 ? "캔버스" : navigator.PageTitle;
     if (CurrentPageTitle.Text != title)
@@ -187,7 +181,7 @@ public sealed partial class CanvasWorkspace : UserControl
         }
       }
     }
-    var entries = liveOnly ? new List<PageEntry> { Tablet } : library?.Catalog?.Pages.Select((p, i) =>
+    var entries = library?.Catalog?.Pages.Select((p, i) =>
         new PageEntry(names[p.Id],
             PageLibrary.ImagePath(library.Folder, p), p.Id, p.Revision)
         { Version = p }).ToList() ?? new List<PageEntry>();

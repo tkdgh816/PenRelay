@@ -135,14 +135,7 @@ internal class CanvasEditorScreen(
 
     private fun restoreBrushPreferences(view: CanvasSurface, tools: android.content.SharedPreferences) {
         val savedMode = tools.getString("preview-mode", null)
-        view.previewMode = when (savedMode) {
-            "PenUp", PreviewMode.CompletedFirst.name -> PreviewMode.CompletedFirst
-            PreviewMode.Realtime.name -> PreviewMode.Realtime
-            else -> if (tools.getBoolean("realtime-preview", true)) PreviewMode.Realtime else PreviewMode.CompletedFirst
-        }
-        if (savedMode != view.previewMode.name) {
-            tools.edit().putString("preview-mode", view.previewMode.name).apply()
-        }
+        view.previewMode = PreviewMode.entries.firstOrNull { it.name == savedMode } ?: PreviewMode.Realtime
         val cycle = tools.getStringSet("cycle-pens",null)
         view.cyclePens = PenKind.entries.filter { cycle == null || it.name in cycle }.toSet()
             .ifEmpty { PenKind.entries.toSet() }

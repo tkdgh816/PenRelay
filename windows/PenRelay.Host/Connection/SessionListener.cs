@@ -63,10 +63,10 @@ public static class SessionListener
       using var session = await transport.AcceptSessionAsync(socket, token);
       lock (gate) active = session;
       report(new(HostEventKind.Connected, "연결 " + session.Id));
-      bindings?.PeerConnected?.Invoke(session.PeerFingerprint,session.PeerName,session.SupportsPages);
+      bindings?.PeerConnected?.Invoke(session.PeerFingerprint,session.PeerName);
       void RunSession()
       {
-        using var library = session.SupportsPages ? bindings?.OpenLibrary?.Invoke(session.PeerFingerprint) : null;
+        using var library = bindings?.OpenLibrary?.Invoke(session.PeerFingerprint);
         if (target == null)
         {
           SessionControl.Run(session, stop.Token, replica: replica,

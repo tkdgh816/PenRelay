@@ -75,8 +75,7 @@ internal class TabletConnection(
                 { endpoint.path == ConnectionPath.Reverse || LanPermission.allowed(activity) },
                 {
                     post(connecting)
-                    keys.openSession(remote(), listOf("Canvas", "Digitizer"),
-                        listOf("stylus", "optionalAxes", "pages-v1", "canvas-visibility-v1", "stroke-sync-v1"))
+                    keys.openSession(remote(), listOf("Canvas", "Digitizer"), listOf("stylus", "optionalAxes"))
                 },
                 { next -> post { event(next) } },
                 { frame -> post { received(frame) } }

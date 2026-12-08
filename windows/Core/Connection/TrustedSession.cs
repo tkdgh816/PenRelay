@@ -14,9 +14,6 @@ public sealed class TrustedSession : IDisposable
   private ulong lastReceived, lastSent;
   private int disposed;
   public string PeerName { get; private set; } = "태블릿";
-  public bool SupportsStrokeSync { get; private set; }
-  public bool SupportsPages { get; private set; }
-  public bool SupportsCanvasVisibility { get; private set; }
   internal IReadOnlySet<string> Modes { get; }
 
   private TrustedSession(SslStream tls, DeviceTrust.Lease lease, HashSet<string> modes) =>
@@ -33,9 +30,6 @@ public sealed class TrustedSession : IDisposable
     var session = new TrustedSession(tls, lease, ValidateHello(hello.Payload));
     using var metadata = JsonDocument.Parse(hello.Payload);
     var root = metadata.RootElement;
-    session.SupportsStrokeSync = root.GetProperty("sensorCaps").EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == "stroke-sync-v1");
-    session.SupportsPages = root.GetProperty("sensorCaps").EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == "pages-v1");
-    session.SupportsCanvasVisibility = root.GetProperty("sensorCaps").EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == "canvas-visibility-v1");
     if (root.TryGetProperty("deviceName", out var name) && name.ValueKind == JsonValueKind.String)
       session.PeerName = string.Concat(name.GetString()!.Where(c => !char.IsControl(c)).Take(64)).Trim();
     if (string.IsNullOrWhiteSpace(session.PeerName)) session.PeerName = "태블릿";

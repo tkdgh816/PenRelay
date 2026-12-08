@@ -19,7 +19,7 @@ internal sealed class HostSession
   public int PairingPort { get; }
   private readonly Channel<HostCommand> commands = Channel.CreateUnbounded<HostCommand>();
   private readonly CancellationTokenSource stop = new();
-  public HostSession(Action<string> modeChanged, Action<string, string, bool> connected, PenMappingOptions mapping,
+  public HostSession(Action<string> modeChanged, Action<string, string> connected, PenMappingOptions mapping,
       Func<string, PageLibrary> openLibrary, int sessionPort, int pairingPort, DeviceTrust trust)
   {
     this.trust = trust;

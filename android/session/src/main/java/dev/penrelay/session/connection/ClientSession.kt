@@ -59,7 +59,7 @@ class ClientSession private constructor(private val socket: SSLSocket, val id: U
                     add("versions", json.toJsonTree(listOf(mapOf("major" to 1, "minor" to 0))))
                     add("modes", json.toJsonTree(modes))
                     add("sensorCaps", json.toJsonTree(sensorCaps))
-                    if ("pages-v1" in sensorCaps) addProperty("deviceName", android.os.Build.MODEL)
+                    addProperty("deviceName", android.os.Build.MODEL)
                 }
                 FrameCodec.write(socket.getOutputStream(), Frame(FrameKind.HELLO, emptyId, 0uL, nowUs(),
                     json.toJson(hello).encodeToByteArray()))

@@ -189,7 +189,7 @@ class ConnectionActivity : ComponentActivity() {
         edges.requestApplyInsets()
         val hostKey = AndroidPairing.registeredHost(this)
         registered = hostKey != null
-        applied = ConnectionSettings.load(prefs,hostKey)
+        applied = ConnectionSettings.load(prefs)
         registeredPc = prefs.getString("pc-name",null)
         home.addView(ui.pageTitle(getString(R.string.app_name)))
         val body = LinearLayout(this).apply {
@@ -567,7 +567,7 @@ class ConnectionActivity : ComponentActivity() {
             closeLiveCanvas()
             canvasNotice = ""
             val epoch = ack.getString("modeEpoch")
-            liveCanvas = LiveCanvasPublisher(document, queue, epoch, ack.optBoolean("liveCanvas", true),
+            liveCanvas = LiveCanvasPublisher(document, queue, epoch, ack.getBoolean("liveCanvas"),
                 loadFailed = { message -> runOnUiThread { if (liveCanvas?.epoch == epoch) notice(message) } }) { revision, hash ->
                 canvasAck = "PC r$revision · $hash"; onCanvasAck?.invoke(revision,hash); updateCanvasStatus()
             }

@@ -15,11 +15,8 @@ internal data class PairingInvitation(
             val route = ConnectionPath.valueOf(invite.getString("route"))
             val host = invite.getString("host")
             require(android.net.InetAddresses.isNumericAddress(host) && route.host(host) == host)
-            fun port(key: String, default: Int): Int {
-                if (!invite.has(key)) return default
-                return requireNotNull(invite.get(key).toString().toIntOrNull()?.takeIf { it in 1..65535 })
-            }
-            val invited = ConnectionSettings(route,host,port("port",47120),port("pairingPort",47121))
+            fun port(key: String) = requireNotNull(invite.get(key).toString().toIntOrNull()?.takeIf { it in 1..65535 })
+            val invited = ConnectionSettings(route,host,port("port"),port("pairingPort"))
             require(invited.port != invited.pairingPort)
             val fingerprint = invite.getString("pin")
             require(validFingerprint(fingerprint))
