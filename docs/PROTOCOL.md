@@ -33,17 +33,17 @@ PC가 등록을 저장한 뒤 결과 전달이나 Android의 PC 지문 저장이
 
 | 코드 | 종류 / 방향 | 필수 본문 또는 처리 |
 | --- | --- | --- |
-| 1, 2 | Hello A→W, Welcome W→A | Hello는 0 ID와 지원 major/minor, modes, sensorCaps를 보낸다. Welcome은 새 ID와 선택 버전, limits를 반환한다. 공통 major가 없으면 종료, minor는 공통 최댓값. 이후 같은 ID만 허용 |
+| 1, 2 | Hello A→W, Welcome W→A | Hello는 0 ID와 지원 major/minor, modes, sensorCaps, deviceName을 보낸다. Welcome은 새 ID와 선택 버전, limits, pc를 반환한다. 같은 버전을 지원하지 않으면 Windows가 이유를 담은 Close를 보내고 종료. 이후 같은 ID만 허용 |
 | 3, 4 | SetMode A→W, ModeAck W→A | mode 및 modeEpoch. Windows가 기존 모드 종료·큐 폐기를 끝낸 후 ACK. Android는 ACK 전까지 새 모드 데이터를 보류 |
 | 5, 6 | Ping, Pong 양방향 | nonce, t1 및 Pong의 원격 수신·응답 t2/t3. 요청자가 t4 기록 |
-| 7 | Close 양방향 | reason. EOF, 타임아웃과 같은 정리 절차 |
+| 7 | Close 양방향 | reason. EOF, 타임아웃과 같은 정리 절차. 협상을 거절할 때는 0 ID와 순번 0으로 reason, major, minor를 보낸다 |
 | 16 | PenBatch A→W | epoch, samples. 각 표본은 id, action, sampleUs, u/v, buttons, 선택 pressure/tilt/orientation. 최대 128개, 과거 순. action은 enter/hover/down/move/up/leave/cancel/button |
 | 32 | StrokePreview A→W | epoch, doc, strokeId, begin/append/cancel, 점 목록·브러시·색. 문서 픽셀 좌표, 임시 레이어에만 표시 |
-| 33 | CommitBegin A→W | epoch, doc, transferId, baseRev, newRev, full/delta, canvasW/H, rect, byteLength, fullHash, 확정할 strokeId 목록 |
+| 33 | CommitBegin A→W | epoch, doc, transferId, baseRev, newRev, full/delta, canvasW/H, rect, byteLength, fullHash, 확정할 strokeId 목록, overlayBase |
 | 34, 35 | Chunk, CommitEnd A→W | 한 세션에 전송 하나. 연속 offset으로 채우고 End의 transferId 확인 후 전체 해시 검증 |
 | 36, 37 | CanvasAck, RequestSnapshot W→A | doc, revision, hash 또는 reason. 재전송은 최신 전체 상태부터 시작 |
 
-현재 구현 양쪽의 지원 버전은 1.0이다. Hello의 `versions`는 명시적으로 지원하는 `{"major":1,"minor":0}` 형태의 목록이다. 예를 들어 1.3과 1.0을 함께 제시하면 1.0을 선택한다. 1.3만 제시하면 공통 버전이 없어 연결을 닫는다. Android도 Welcome의 선택 버전, 새 ID와 순번 0을 확인해야 세션을 연다.
+현재 구현 양쪽의 지원 버전은 1.1이다. 프레임 머리글의 major, minor 바이트는 1, 0을 유지하고, 두 앱이 서로 통신할 수 있는지는 Hello의 `versions`로 정한다. `versions`는 명시적으로 지원하는 `{"major":1,"minor":1}` 형태의 목록이다. 예를 들어 1.3과 1.1을 함께 제시하면 1.1을 선택한다. 1.1이 목록에 없으면 Windows는 세션을 열지 않고, 빈 세션 ID와 순번 0의 Close에 `reason: "version"`과 자신의 `major`, `minor`를 담아 보낸 뒤 연결을 닫는다. Android는 이 Close를 받거나 Welcome의 선택 버전이 자신과 다르면 버전 불일치를 표시하고 재접속을 멈춘다. 그 밖에는 Welcome의 새 ID와 순번 0을 확인해야 세션을 연다. 프레임 형식이나 필수 필드가 바뀌어 이전 앱과 통신할 수 없게 되면 이 버전을 올린다. 1.1은 0.11.25에서 이전 버전용 선택 기능 협상을 없애면서 도입했다.
 
 Hello와 Welcome이 각 방향의 순번 0을 사용한다. 그 다음 송신 프레임은 종류에 관계없이 같은 방향에서 1씩 증가한다. 세션 ID 불일치, 반복된 협상 프레임, 중복·누락 순번은 헤더를 읽은 시점에 연결을 닫는다. Windows는 해당 프레임의 처리기를 호출하지 않으며 Android의 수신 API는 오류를 반환한다. 이미 등록한 기기는 새 연결에서 다시 협상할 수 있다.
 
@@ -63,52 +63,48 @@ full은 기준 없이 새 문서를 세우고, delta는 같은 문서·크기·b
 
 TCP 연결 내 sequence가 기대값과 다르면 세션을 재설정한다. 모드 전환은 epoch를 증가시킨다. Android는 1초마다 Ping을 보내고 양단은 3초 무응답을 감시한다. 끊기면 즉시 입력을 정리하고 0.5초부터 최대 8초까지 지터를 둔 지수 백오프로 재시도한다. 인증 실패·키 폐기는 사용자 재페어링을 기다린다. Digitizer는 재연결 후 새 DOWN부터 허용한다.
 
-P3 호스트는 Canvas ModeAck 직후 같은 `epoch`의 RequestSnapshot을 보낸다. Android는 이 요청을 받은 세션에서만 확정 픽셀을 송신한다. 문서·획·전송 ID는 UUID이며 Chunk에서는 네트워크 바이트 순서를 사용한다. CommitBegin의 `full`은 불리언, `rect`는 [왼쪽, 위, 너비, 높이], `fullHash`는 소문자 16진 문자열이다. `strokeIds`와 미리보기의 목표 `revision`으로 확정된 획을 제거한다. 기본 미리보기는 `action`, [x, y] 쌍의 `points`, 문서 픽셀 단위 `width`, 여섯 자리 sRGB `color`를 담는다.
+P3 호스트는 Canvas ModeAck 직후 같은 `epoch`의 RequestSnapshot을 보낸다. Android는 이 요청을 받은 세션에서만 확정 픽셀을 송신한다. 문서·획·전송 ID는 UUID이며 Chunk에서는 네트워크 바이트 순서를 사용한다. CommitBegin의 `full`은 불리언, `rect`는 [왼쪽, 위, 너비, 높이], `fullHash`는 소문자 16진 문자열이다. `strokeIds`와 미리보기의 목표 `revision`으로 확정된 획을 제거한다. 미리보기 형식은 [캔버스 획 미리보기](#캔버스-획-미리보기)에 정리했다.
 
-Android는 한 번에 한 revision의 ACK를 기다리고 전체 문서, revision, 해시를 대조한다. 기본 형식에서는 이전 ACK 뒤 한 획만 바뀌면 해당 사각 영역을 보내고, 여러 획이 쌓이거나 전체 복구가 필요하면 최신 full 하나를 보낸다. 원본 필기와 네트워크 전송은 각각 UI 및 작업 스레드에서 실행한다. CanvasAck와 RequestSnapshot은 해당 세션·epoch에서만 유효하다. 청크 데이터는 현재 64 KiB이며, Windows는 전체 해시 검증 후에만 버퍼를 교체한다.
+Android는 한 번에 한 revision의 ACK를 기다리고 전체 문서, revision, 해시를 대조한다. 전체 복구가 필요하면 최신 full 하나를, 그 밖에는 PC가 마지막으로 확인한 버전과 비교한 픽셀 차분을 보낸다. 원본 필기와 네트워크 전송은 각각 UI 및 작업 스레드에서 실행한다. CanvasAck와 RequestSnapshot은 해당 세션·epoch에서만 유효하다. 청크 데이터는 현재 64 KiB이며, Windows는 전체 해시 검증 후에만 버퍼를 교체한다.
 
 ### 무손실 압축과 변경 타일
 
-0.10.22부터 Android 제품 앱은 Hello에 `canvas-visibility-v1`을 알린다. 페이지 보관함을 동기화하는 Windows 호스트는 Canvas ModeAck의 `liveCanvas`로 초기 표시 여부를 보내고, 이후 변경은 PageReply의 `epoch`와 `liveCanvas`로 보낸다. 태블릿은 현재 Canvas epoch의 변경만 적용한다. 값이 false이면 진행 중인 픽셀 전송은 마무리하고 새 미리보기와 실시간 픽셀 전송을 멈춘다. true가 되면 현재 캔버스의 전체 확정본부터 재개한다. 보관함 배치 및 선택 동기화는 양쪽 상태에서 계속한다. 기능을 알리지 않은 태블릿과 표시 여부를 보내지 않는 호스트는 기존 전송 방식을 사용한다.
+페이지 보관함을 동기화하는 Windows 호스트는 캔버스를 표시하는 창이 있는지를 태블릿에 알린다. Canvas ModeAck에는 항상 `liveCanvas`가 있고, 이후 변경은 PageReply의 `epoch`와 `liveCanvas`로 보낸다. 태블릿은 현재 Canvas epoch의 변경만 적용한다. 값이 false이면 진행 중인 픽셀 전송은 마무리하고 새 미리보기와 실시간 픽셀 전송을 멈춘다. true가 되면 현재 캔버스의 전체 확정본부터 재개한다. 보관함 배치 및 선택 동기화는 양쪽 상태에서 계속한다. 보관함 없이 실시간 화면만 받는 시험용 호스트는 항상 true를 보낸다.
 
-0.10.9 Windows는 RequestSnapshot에 선택 필드 `pixelDelta1: true`를 보낸다. 이를 받은 태블릿은 전체 복구 시 전체 RGBA를, 이후에는 마지막 ACK 버전과 최신 버전을 비교한 픽셀 차분을 사용한다. 여러 번의 편집이 쌓여도 같은 기준을 사용한다. 이전 Windows에는 기본 형식을 보내며, 새 Windows도 이전 태블릿의 기본 형식을 받는다.
+RequestSnapshot에는 `epoch`, `doc`, `reason`이 있다. 이를 받은 태블릿은 전체 복구 시 전체 RGBA를, 이후에는 PC가 마지막으로 확인한 버전과 최신 버전을 비교한 픽셀 차분을 보낸다. 여러 번의 편집이 쌓여도 같은 기준을 사용한다.
 
 - CommitBegin의 `tiles`가 없으면 `rect`의 픽셀을 행 우선으로 보낸다. `tiles`가 있으면 `full`은 false, `rect`는 전체 캔버스다. 각 타일은 32×32픽셀이며 오른쪽과 아래 가장자리는 캔버스 크기로 자른다. 번호는 왼쪽 위 0부터 행 우선이고 중복 없이 오름차순이다. 각 타일의 RGBA 행을 이 번호 순서로 이어 붙인다. 빈 목록은 픽셀 본문 없이 버전만 확정한다.
 - `encoding`을 생략하면 원본 바이트이고, `"zlib"`이면 전체 픽셀 본문이 zlib 스트림 하나다. `byteLength`와 Chunk의 오프셋은 전송할 바이트 기준이다. 태블릿은 1,024바이트 이상에서 압축을 시도하고 원본보다 작을 때 사용한다. PC는 영역에서 계산한 길이만큼 복원하고 최종 RGBA 해시를 확인한 뒤 게시한다. 기준 버전 또는 해시가 어긋나면 전체본을 요청한다.
 
 제품 호스트의 Digitizer ModeAck에는 선택적 JSON 객체 `mapping`이 있다. `MonitorKey`는 모니터 식별자의 SHA-256, `KeepAspect`는 시작 시 종횡비 유지, `QuarterTurns`는 시계 방향 90도 단위 회전(0부터 3), `Calibrate`는 다음 진입 시 세 점 보정 요청이다. 태블릿은 누락되거나 null인 객체에 기존 기본값을 사용한다. 보정 결과는 모니터·대상 크기·태블릿 입력면 크기와 방향·매핑 설정별로 앱 내부에 보존한다.
 
-직접 배포 앱의 Digitizer ModeAck에는 선택한 화면을 사람이 확인할 수 있도록 mapping.MonitorName을 함께 보낸다. 이 값이 없으면 태블릿은 대상 크기를 표시한다. QR은 세션 프레임과 독립적인 로컬 등록 입력이다. penrelay-invite-1에는 PC 이름, 연결 방식, 호스트 주소, 전체 PC 지문과 일회용 초대가 들어간다. `port`와 `pairingPort`는 PC가 사용하는 세션·등록 포트이며 1부터 65535 사이의 서로 다른 정수다. 해당 필드가 없는 기존 초대는 각각 47120과 47121을 사용한다. QR과 직접 입력 모두 같은 TLS 등록·기기 승인 경로를 사용한다.
+직접 배포 앱의 Digitizer ModeAck에는 선택한 화면을 사람이 확인할 수 있도록 mapping.MonitorName을 함께 보낸다. 이 값이 없으면 태블릿은 대상 크기를 표시한다. QR은 세션 프레임과 독립적인 로컬 등록 입력이다. penrelay-invite-1에는 PC 이름, 연결 방식, 호스트 주소, 전체 PC 지문과 일회용 초대가 들어간다. `port`와 `pairingPort`는 PC가 사용하는 세션·등록 포트이며 1부터 65535 사이의 서로 다른 정수다. 두 필드는 필수다. QR과 직접 입력 모두 같은 TLS 등록·기기 승인 경로를 사용한다.
 
 ## 읽기 전용 페이지 보관함
 
-Android는 Hello의 `sensorCaps`에 `pages-v1`을 넣고 `deviceName`에 표시용 기기명을 보낸다. Windows는 Welcome의 `pc`로 PC 이름을 알린다. 인증은 기존 TLS 키로 처리한다. 기능을 지원하는 제품 호스트가 PageReply(42)의 `ready: true`를 보낸 뒤 페이지 목록 전송을 시작한다. 이 프레임들은 세션 ID와 순번을 공유하며 펜 모드를 변경하지 않는다.
+Android는 Hello의 `deviceName`에 표시용 기기명을 보낸다. Windows는 Welcome의 `pc`로 PC 이름을 알린다. 인증은 기존 TLS 키로 처리한다. 보관함을 여는 제품 호스트가 PageReply(42)의 `ready: true`와 현재 커서 `strokeSync`를 보낸 뒤 태블릿이 목록 전송을 시작한다. 이 프레임들은 세션 ID와 순번을 공유하며 펜 모드를 변경하지 않는다. 보관함을 열지 않는 시험용 호스트는 이 PageReply를 보내지 않고 실시간 캔버스만 받는다.
 
-1. PageList(40)는 JSON으로 배치 UUID인 `batch`와 순서대로 나열한 `pages`를 보낸다. 각 항목은 [페이지 UUID, 확정 버전 정수]이다. Android는 이 시점의 불변 페이지를 보관한다.
-2. Windows는 기존에 보관한 동일 버전은 재사용하고, 필요한 각 페이지를 PageReply의 `batch` 및 `need`로 요청한다. PageChunk(41)는 UUID 16바이트, 오프셋과 전체 PNG 길이 각 4바이트, 이어지는 PNG 데이터로 구성한다. 정수와 UUID는 네트워크 바이트 순서다. 태블릿은 흰 종이를 포함한 1024×640 PNG를 32 KiB씩 보낸다.
-3. Windows는 모든 페이지가 도착한 뒤 순서와 마지막 동기화 시각을 파일에 함께 게시하고 `complete: true`로 응답한다. 그동안 태블릿에 변경이 생겼으면 다음 목록을 보낸다. 변경이 없으면 Android가 PageCurrent(43)로 같은 `batch`를 돌려주고 Windows에도 동기화 완료를 표시한다. 중단된 배치의 일부만으로 게시된 목록을 교체하지 않는다.
+1. PageList(40)는 JSON으로 배치 UUID인 `batch`와 순서대로 나열한 `pages`를 보낸다. 각 항목은 [캔버스 UUID, 확정 버전 정수, 너비, 높이]이다. 같은 프레임에 `groups`, `titles`, `selected`, `navSeq`와 획 동기화의 `base`, `cursor`, `reconcile`을 담는다.
+2. 이어지는 PageList와 PageChunk(41)로 바뀐 획을 보낸다. 형식은 [획 단위 보관함](#획-단위-보관함)에 정리했다. 정수와 UUID는 네트워크 바이트 순서이고 조각은 32 KiB씩 보낸다.
+3. Windows는 필요한 획이 모두 도착한 뒤 한 번에 커밋하고 `complete: true`로 응답한다. 그동안 태블릿에 변경이 생겼으면 다음 목록을 보낸다. 변경이 없으면 Android가 PageCurrent(43)로 같은 `batch`를 돌려주고 Windows에도 동기화 완료를 표시한다. 중단된 배치의 일부만으로 게시된 목록을 교체하지 않는다.
 
-PageList의 선택 필드 `titles`는 사용자 지정 제목이 있는 페이지 UUID를 최대 80자의 제목에 대응시킨다. 제목이 없으면 목록 순서대로 ‘페이지 1’과 같이 표시한다. 제목만 수정한 배치는 필기 버전을 유지하므로 기존 PNG와 INK1 파일을 다시 요청하지 않는다.
+PageList의 `titles`는 사용자 지정 제목이 있는 캔버스 UUID를 최대 80자의 제목에 대응시킨다. 제목이 없으면 목록 순서대로 ‘페이지 1’과 같이 표시한다. 제목만 수정한 배치는 필기 버전을 유지하므로 획을 다시 요청하지 않는다.
 
-### 가변 크기와 벡터 원본
+### 이전 페이지 파일 형식
 
-0.8.0 Windows는 첫 PageReply에 선택 기능 `ink1: true`를 추가한다. 이를 받은 0.8.0 태블릿은 목록 항목을 [UUID, 버전, 너비, 높이]로 보낸다. 호스트가 `need`와 함께 요청한 `format`에 따라 동일한 PageChunk로 PNG 또는 INK1을 보낸다. PNG와 벡터 파일을 모두 저장한 뒤에만 새 목록을 게시한다. 목록에서 사라진 페이지도 이 시점에 보관함에서 제외한다. 이전 태블릿의 두 필드 목록은 기존 1024×640 PNG로 처리한다. 이전 Windows에는 태블릿이 같은 비율로 여백을 넣어 1024×640 PNG를 제공한다.
-
-INK1은 네트워크 바이트 순서로 ASCII 매직 INK1, 32비트 정수인 너비·높이·획 수를 기록한다. 각 획은 브러시 1바이트(펜 0, 연필 1, 형광펜 2, 부분 지우개 3), ARGB 4바이트, 폭 float32, 필압 적용 여부 1바이트, 표본 수 int32를 담는다. 표본당 x·y·필압은 각각 float32다. 획 지우개로 삭제한 획은 확정 목록에서 빠진다. Windows는 헤더 치수, 본문 경계, 좌표·필압 범위, 마지막 표본 뒤의 잔여 바이트를 확인한다.
-
-0.10.10 양쪽 앱이 `ink2`를 지원하면 질감이 있는 페이지는 목록에 다섯 번째 값 `"ink2"`를 추가한다. 호스트는 해당 페이지의 벡터를 `format: "ink2"`로 요청한다. INK2 매직 뒤의 구조는 INK1과 같으며 필압 적용 여부 다음에 질감 1바이트(기본 0, 볼펜 1, 사인펜 2, 흑연 3)가 추가된다. 두 형식 모두 전송하는 표본 필압에 사용자의 반영 정도를 적용한다. 태블릿은 로컬 파일에 센서 표본과 반영 정도를 각각 저장한다. 이전 Windows에서는 확정 PNG에 질감이 표시되고, INK1 확대와 SVG에는 기본 윤곽이 표시된다.
+0.11.0 이전에는 페이지를 PNG와 INK1·INK2 벡터 파일로 통째로 보냈다. 0.11.25에서 이 전송 방식과 PageReply의 `ink1`, `ink2`, `navigation`, `need`, `format` 필드, PC의 해당 파일 읽기를 제거했다. PC 폴더에 남은 옛 PNG·INK 파일은 앱이 열지도 지우지도 않는다. 근거는 [결정 기록 D-30](DECISIONS.md)에 있다.
 
 ### 페이지 안의 캔버스와 현재 선택
 
-0.10.0의 PageList는 각 캔버스의 UUID와 버전을 기존 `pages` 배열에 담는다. `groups`는 페이지 순서대로 `{"id":페이지 UUID,"canvases":[캔버스 UUID,…]}`를 담는다. 모든 캔버스는 정확히 한 페이지에 속한다. 이전 목록은 각 항목이 캔버스 한 장인 페이지로 해석한다.
+PageList는 각 캔버스의 UUID와 버전을 `pages` 배열에 담는다. `groups`는 페이지 순서대로 `{"id":페이지 UUID,"canvases":[캔버스 UUID,…]}`를 담는다. 모든 캔버스는 정확히 한 페이지에 속한다.
 
-Windows가 최초 PageReply에 `navigation: true`를 보내면 Android는 현재 캔버스 UUID인 `selected`와 세션별 증가 번호인 `navSeq`를 PageList 및 선택 변경 시 PageCurrent에 보낸다. 선택 변경에는 PNG 또는 INK1 전송이 필요하지 않다. Windows 창의 사용자 탐색은 PageReply의 `select`로 요청한다. Android는 유효한 캔버스를 선택하고 현재 선택을 회신한다. Windows는 최신 번호의 선택을 두 창에 적용하며 새 캔버스는 해당 목록이 게시되면 표시한다. 재연결 시 태블릿의 첫 목록으로 선택을 복원한다.
+Android는 현재 캔버스 UUID인 `selected`와 세션별 증가 번호인 `navSeq`를 PageList 및 선택 변경 시 PageCurrent에 보낸다. 선택 변경에는 획 전송이 필요하지 않다. Windows 창의 사용자 탐색은 PageReply의 `select`로 요청한다. Android는 유효한 캔버스를 선택하고 현재 선택을 회신한다. Windows는 최신 번호의 선택을 두 창에 적용하며 새 캔버스는 해당 목록이 게시되면 표시한다. 재연결 시 태블릿의 첫 목록으로 선택을 복원한다.
 
 0.10.9 태블릿은 보관함의 필기·지우기·실행 취소를 마지막 편집 후 650ms까지 모은다. 연속 편집 중에는 첫 변경 후 3초에 최신 배치를 시작한다. 앞선 배치가 진행 중이면 완료 응답을 받은 뒤 밀린 최신 상태를 보낸다. 첫 연결과 페이지 구조·제목 변경은 이 대기 시간을 생략한다. 실시간 캔버스와 선택 메시지는 독립적으로 전송한다.
 
-### 0.11.0 획 단위 보관함
+### 획 단위 보관함
 
-태블릿은 Hello에 `stroke-sync-v1`을 알린다. 지원하는 PC는 최초 PageReply의 `strokeSync`에 보관함 UUID(book), 마지막 커밋 순번(seq), 그 커밋의 이력 UUID(token)를 돌려준다. 처음에는 빈 ID와 순번 0을 사용한다. 이 확장이 협상되지 않으면 기존 페이지 파일 전송 방식을 사용한다.
+PC는 최초 PageReply의 `strokeSync`에 보관함 UUID(book), 마지막 커밋 순번(seq), 그 커밋의 이력 UUID(token)를 돌려준다. 처음에는 빈 ID와 순번 0을 사용한다.
 
 태블릿은 같은 UI 편집 시점의 목록과 획 데이터를 고정한다. PageList에 PC의 시작점(base), 목표(cursor), 이력 대조 여부(reconcile)를 담는다. 최근 2,048개 커밋 중 PC의 시작점과 이력 UUID가 일치하면 이후 변경된 획 ID만 모아 해당 구간의 최종 효과를 보낸다. 보관함 또는 이력이 달라 이어받을 수 없으면 현재 전체 획 목록을 대조한다. 두 경우 모두 페이지 구성, 제목, 선택, 각 캔버스 버전을 함께 보낸다.
 
@@ -118,9 +114,9 @@ PC는 새 본문의 해시와 표본을 확인한 뒤 변경된 획, 페이지 �
 
 ## 캔버스 획 미리보기
 
-0.11.3부터 Windows는 Canvas의 RequestSnapshot에 `inkPreview1: true`를 넣는다. Android는 획의 첫 전송 시 지원 여부를 결정한다. 지원 표시가 없으면 기존 [x, y] 형식을 쓰고 새 Windows도 기존 송신기를 수용한다. 기존 StrokePreview 프레임 번호, 세션·epoch·문서·목표 revision 검사는 유지한다.
+StrokePreview(32)는 세션·epoch·문서·목표 revision을 검사한 뒤 임시 레이어에만 표시한다. Android는 PC의 RequestSnapshot을 받은 뒤에만 미리보기를 보낸다.
 
-| action | 확장 형식 |
+| action | 형식 |
 |---|---|
 | begin | `strokeId`, `revision`, `offset=0`, `points`, `width`, `color`, `brush`, `texture`, `pressure`, `strength` |
 | append | 같은 획 ID와 revision, 앞서 전송한 점 수인 `offset`, 새 `points` |
@@ -132,14 +128,14 @@ PC는 새 본문의 해시와 표본을 확인한 뒤 변경된 획, 페이지 �
 
 ### 저장 직후 획 표시
 
-0.11.5의 Windows는 RequestSnapshot에 `savedStroke1: true`를 추가한다. 지원을 알린 Canvas 세션에서 Android는 태블릿 저장 후 StrokePreview의 `action=saved`로 문서·epoch·획 ID, 확정 revision, `overlayBase`, `ink`를 보낼 수 있다. ink는 보관함 단일 획 레코드의 Base64 표현이며 표본은 최대 4096개다. 기존 레코드의 감도와 표본별 원본 필압을 사용한다. Windows는 완전한 레코드를 검증한 뒤 메모리에서 한 획을 표시한다. 이 메시지는 픽셀 확정 응답이나 보관함 저장 완료를 발생시키지 않는다.
+Canvas 세션에서 Android는 태블릿 저장 후 StrokePreview의 `action=saved`로 문서·epoch·획 ID, 확정 revision, `overlayBase`, `ink`를 보낼 수 있다. ink는 보관함 단일 획 레코드의 Base64 표현이며 표본은 최대 4096개다. 기존 레코드의 감도와 표본별 원본 필압을 사용한다. Windows는 완전한 레코드를 검증한 뒤 메모리에서 한 획을 표시한다. 이 메시지는 픽셀 확정 응답이나 보관함 저장 완료를 발생시키지 않는다.
 
 overlayBase는 실행 취소·다시 실행·지우기 등 획 추가 이외의 마지막 캔버스 수정 버전이다. `action=invalidateSaved`와 후속 saved 및 CommitBegin이 이 기준을 전달한다. 수신기는 기준 이하의 임시 획을 제거하고 표시 바탕이 기준 버전을 따라잡은 뒤 그 위의 획을 그린다. 페이지·세션과 표시 세대가 맞는 범위에서만 획을 유지한다. 표시 메시지는 대기 중인 연속 픽셀·보관함 데이터보다 먼저 나갈 수 있으며 제어 메시지와 획 사이의 순서를 유지한다. 용량 한도나 혼잡으로 생략한 경우에는 기존 확정 전송이 화면을 복원한다.
 
 ### 지우개 미리보기
 
-0.11.7의 Windows는 RequestSnapshot에 `eraserPreview1: true`를 추가한다. 이 기능을 알린 세션에서 부분 지우개는 inkPreview1의 begin·append 형식에 brush 3, smooth 질감, 필압 사용 안 함을 적용한다. 획 지우개의 삭제 대상은 Android에서 판정한다. Android는 해당 영역을 남은 획으로 다시 그려 같은 StrokePreview 채널에 보낸다.
+부분 지우개는 미리보기의 begin·append 형식에 brush 3, smooth 질감, 필압 사용 안 함을 적용한다. 획 지우개의 삭제 대상은 Android에서 판정한다. Android는 해당 영역을 남은 획으로 다시 그려 같은 StrokePreview 채널에 보낸다.
 
 - `eraseTile`은 epoch, doc, strokeId, 목표 revision, 문서 픽셀 원점 x·y와 pixels를 담는다. 원점은 64픽셀 격자에 정렬한다. 너비와 높이는 각각 64와 남은 문서 폭·높이 중 작은 값이다. pixels는 흰 종이에 합성한 BGRA 4바이트 픽셀을 행 순서로 zlib 압축하고 Base64로 인코딩한 값이다.
 - `eraseTilesReady`를 받으면 Windows는 같은 작업과 버전에 대해 모은 조각을 한 번에 표시한다. 이후 같은 위치의 조각이 오면 그 위치만 교체한다. cancel은 준비 중인 조각과 화면에 보이는 같은 작업의 미리보기를 함께 제거한다.
-- `invalidateSaved`의 선택 필드 previousBase와 editId로 직전 바탕과 확정한 지우기 작업을 연결한다. Windows는 같은 작업의 미리보기를 확정 화면이 준비될 때까지 표시할 수 있다. 미리보기 자체는 픽셀 수신 확인이나 보관함 저장을 발생시키지 않는다. 기능을 지원하지 않는 세션은 기존 확정 전송을 따른다.
+- `invalidateSaved`의 선택 필드 previousBase와 editId로 직전 바탕과 확정한 지우기 작업을 연결한다. Windows는 같은 작업의 미리보기를 확정 화면이 준비될 때까지 표시할 수 있다. 미리보기 자체는 픽셀 수신 확인이나 보관함 저장을 발생시키지 않는다.
