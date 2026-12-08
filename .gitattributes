@@ -1,0 +1,12 @@
+# 저장소에는 LF로 저장한다. 작업 폴더에서는 windows/ 아래만 CRLF, 나머지는 LF로 받는다.
+# windows/ 의 규칙은 windows/.gitattributes 에 있다.
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.jpg binary
+*.ttf binary
+*.jar binary
+*.jks binary
