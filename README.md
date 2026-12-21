@@ -10,7 +10,7 @@
 ## 설치하기
 
 - **태블릿** · Android 13 이상이 필요합니다. 실기기에서 확인한 조합은 Galaxy Tab S9 FE+와 S펜입니다. 태블릿에 펜 릴레이 APK를 설치합니다.
-- **PC** · Windows 11 x64에 같은 배포 버전의 서명된 MSIX를 설치합니다. 개발판(`-Dev.msix`)에는 x64 .NET 10 런타임과 x64 Windows App Runtime 2(2.7.0.0 이상)가 필요합니다. PC에서 배포자의 MSIX 서명 인증서를 신뢰해야 하며, 개발판의 공개 인증서 이름은 `PenRelay.cer`입니다.
+- **PC** · Windows 11 x64에 같은 배포 버전의 서명된 MSIX를 설치합니다. 개발판(`-Dev.msix`)에는 x64 .NET 10 런타임과 x64 Windows App Runtime 2(2.7.0.0 이상)가 필요합니다. PC에서 배포자의 MSIX 서명 인증서(`CN=Redrift16`)를 신뢰해야 합니다.
 
 이 저장소에는 APK와 MSIX가 포함되어 있지 않습니다. 설치 파일이 없다면 Windows 앱을 빌드해 실행하고 Android 앱을 태블릿에 설치하세요. 두 플랫폼의 명령과 서명된 설치 파일을 만드는 방법은 [개발 환경과 빌드](docs/DEVELOPMENT.md)에 있습니다.
 
